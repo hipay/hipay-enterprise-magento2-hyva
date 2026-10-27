@@ -1,5 +1,9 @@
 # Changelog
 
+- **Fix** : Fixed PayPal and Apple Pay amount and currency to follow the "Use order currency for transaction" setting, and added the "You will be charged for" amount in the order summary.
+- **Fix** : Fixed Apple Pay showing the terms and conditions message and the unsupported browser message at the same time.
+- **Fix** : Fixed saved cards (one-click) layout overflowing the payment column in the Hyvä one-page checkout.
+
 ## 1.5.0
 - **Add** : Added Bizum payment method.
 - **Add** : Added Bancomat Pay payment method.

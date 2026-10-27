@@ -39,7 +39,6 @@
         let eligibilityRetryTimer = null;
         let eligibilityRetryCount = 0;
         let quoteObserver = null;
-        let grandTotalObserver = null;
         let applePayConfig = null;
         let hyvaRegistered = false;
         let formSyncListener = null;
@@ -123,13 +122,6 @@
 
             try { quoteObserver.disconnect(); } catch (error) {}
             quoteObserver = null;
-        }
-
-        function clearGrandTotalObserver() {
-            if (!grandTotalObserver) return;
-
-            try { grandTotalObserver.disconnect(); } catch (error) {}
-            grandTotalObserver = null;
         }
 
         function scheduleEligibilityRetry() {
@@ -322,58 +314,11 @@
                 || currentRoot.querySelector("[id='" + selectorId + "']");
         }
 
-        function getGrandTotalEl() {
-            return document.querySelector(".total-segments .item.grand_total .value");
-        }
-
-        function parseLocalizedAmount(value) {
-            if (!value) return null;
-
-            const normalized = String(value)
-                .replace(/ /g, " ")
-                .replace(/[^\d,.\- ]/g, "")
-                .trim();
-
-            if (!normalized) return null;
-
-            const lastComma = normalized.lastIndexOf(",");
-            const lastDot = normalized.lastIndexOf(".");
-
-            let decimalSeparator = null;
-            if (lastComma !== -1 && lastDot !== -1) {
-                decimalSeparator = lastComma > lastDot ? "," : ".";
-            } else if (lastComma !== -1) {
-                decimalSeparator = ",";
-            } else if (lastDot !== -1) {
-                decimalSeparator = ".";
-            }
-
-            let numeric = normalized.replace(/\s/g, "");
-            if (decimalSeparator === ",") {
-                numeric = numeric.replace(/\./g, "").replace(",", ".");
-            } else if (decimalSeparator === ".") {
-                numeric = numeric.replace(/,/g, "");
-            }
-
-            const parsed = parseFloat(numeric);
-            return Number.isFinite(parsed) ? parsed : null;
-        }
-
-        function readDisplayedGrandTotal() {
-            const totalEl = getGrandTotalEl();
-            if (!totalEl) return null;
-
-            return parseLocalizedAmount(totalEl.textContent || "");
-        }
-
         function readQuoteData() {
             const currentRoot = getRootEl();
-            const displayedGrandTotal = readDisplayedGrandTotal();
 
             return {
-                grandTotal: displayedGrandTotal !== null
-                    ? displayedGrandTotal
-                    : parseFloat((currentRoot && currentRoot.dataset.grandTotal) || "0"),
+                grandTotal: parseFloat((currentRoot && currentRoot.dataset.grandTotal) || "0"),
                 countryCode: (currentRoot && currentRoot.dataset.countryCode) || "",
                 currencyCode: (currentRoot && currentRoot.dataset.currencyCode) || ""
             };
@@ -452,31 +397,6 @@
             quoteObserver.observe(currentRoot, {
                 attributes: true,
                 attributeFilter: ["data-grand-total", "data-country-code", "data-currency-code"]
-            });
-        }
-
-        function startGrandTotalObserver() {
-            const totalEl = getGrandTotalEl();
-            if (!totalEl) return;
-
-            clearGrandTotalObserver();
-
-            let lastText = totalEl.textContent || "";
-            grandTotalObserver = new MutationObserver(function () {
-                const liveTotalEl = getGrandTotalEl();
-                if (!liveTotalEl) return;
-
-                const nextText = liveTotalEl.textContent || "";
-                if (nextText === lastText) return;
-
-                lastText = nextText;
-                syncApplePayAmount();
-            });
-
-            grandTotalObserver.observe(totalEl, {
-                childList: true,
-                characterData: true,
-                subtree: true
             });
         }
 
@@ -579,31 +499,30 @@
             });
         }
 
-        // A Magewire re-render re-adds the "hidden" class to the terms warning, and the
-        // toc watcher only re-applies state on agreement change. Re-apply the warning on
-        // every re-render while Apple Pay is the active method and the terms are unchecked.
-        function bindTocRerenderGuard() {
-            if (window.__hipayApplePayTocRerenderBound) return;
-            window.__hipayApplePayTocRerenderBound = true;
+        function reapplyUiState() {
+            if (eligibilityChecked && !applePayAllowed) {
+                showNotAllowedState();
+                return;
+            }
+
+            if (applyTocUiState() && applePayAllowed) {
+                syncFormState();
+            }
+        }
+
+        function bindRerenderGuard() {
+            window.__hipayApplePayReapplyUiState = reapplyUiState;
+
+            if (window.__hipayApplePayRerenderBound) return;
+            window.__hipayApplePayRerenderBound = true;
 
             document.addEventListener("livewire:update", function () {
-                if (!tocEnabled) return;
-
                 const active = window.hipayPaymentBus && window.hipayPaymentBus.getActiveMethod
                     ? window.hipayPaymentBus.getActiveMethod()
                     : null;
                 if (active !== methodCode) return;
 
-                const warning = document.getElementById("applepay-toc-message");
-                if (!warning) return;
-
-                if (readAllAgreementsChecked()) {
-                    warning.classList.add("hidden");
-                    warning.style.display = "";
-                } else {
-                    warning.classList.remove("hidden");
-                    warning.style.display = "block";
-                }
+                window.__hipayApplePayReapplyUiState();
             });
         }
 
@@ -661,7 +580,6 @@
                 startFormSync();
                 syncFormState();
                 startQuoteObserver();
-                startGrandTotalObserver();
             }
         }
 
@@ -721,7 +639,6 @@
             clearEligibilityRetry();
             eligibilityRetryCount = 0;
             clearQuoteObserver();
-            clearGrandTotalObserver();
 
             const btn = getButtonContainer();
             if (btn) btn.style.display = "";
@@ -775,7 +692,7 @@
                 if (!window.hipayPaymentBus) return;
 
                 registerWithHyvaOnce();
-                bindTocRerenderGuard();
+                bindRerenderGuard();
 
                 window.hipayPaymentBus.register(methodCode, {
                     onActivate: initOnActivate,
@@ -783,7 +700,6 @@
                 });
 
                 startQuoteObserver();
-                startGrandTotalObserver();
 
                 window.hipayPaymentBus.ensureActive(methodCode);
             }

@@ -128,6 +128,11 @@
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
         </arguments>
     </type>
+    <type name="HiPay\FullserviceHyvaCheckout\Magewire\Checkout\ChargedAmount">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
     <type name="Hyva\Checkout\Magewire\Checkout\Payment\MethodList">
         <plugin name="hipay_hyva_payment_methodlist_extra_listeners"
                 type="HiPay\FullserviceHyvaCheckout\Plugin\Hyva\PaymentMethodListPlugin"/>

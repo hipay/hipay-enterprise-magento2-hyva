@@ -19,5 +19,16 @@
     <body>
         <referenceBlock name="checkout.terms-conditions.list"
                         template="HiPay_FullserviceHyvaCheckout::terms-conditions/list.phtml"/>
+        <referenceContainer name="checkout.price-summary.section">
+            <block name="hipay.price-summary.charged-amount"
+                   template="HiPay_FullserviceHyvaCheckout::magewire/checkout/charged-amount.phtml"
+                   after="price-summary.total-segments">
+                <arguments>
+                    <argument name="magewire" xsi:type="object">
+                        \HiPay\FullserviceHyvaCheckout\Magewire\Checkout\ChargedAmount
+                    </argument>
+                </arguments>
+            </block>
+        </referenceContainer>
     </body>
 </page>
