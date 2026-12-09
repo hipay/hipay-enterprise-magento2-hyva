@@ -33,18 +33,21 @@ function deleteCardComponent() {
         /**
          * Open confirmation modal and store the selected card id.
          */
-        openModal(cardId) {
-            this.selectedCardId = cardId;
+        openModal(event) {
+            this.selectedCardId = event && event.currentTarget ? event.currentTarget.dataset.cardId : event;
             this.modal = document.getElementById("delete-confirmation-modal");
             if (this.modal) this.modal.showModal();
         },
 
         /**
-         * Redirect to delete endpoint after user confirmation.
+         * Post the delete request after user confirmation.
          */
         confirmDelete() {
             if (this.selectedCardId) {
-                window.location.href = this.deleteUrlPrefix + this.selectedCardId;
+                hyva.postForm({
+                    action: this.deleteUrlPrefix + this.selectedCardId,
+                    data: {}
+                });
             }
         }
     };
