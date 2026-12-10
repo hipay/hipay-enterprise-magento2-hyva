@@ -27,13 +27,6 @@
                 type="HiPay\FullserviceHyvaCheckout\Model\Method\BancomatPayHostedFields"/>
     <preference for="Hyva\Checkout\Observer\Frontend\HyvaCheckoutHyvaCheckoutInitAfter"
                 type="HiPay\FullserviceHyvaCheckout\Observer\Frontend\HyvaCheckoutHyvaCheckoutInitAfter"/>
-    <preference for="HiPay\FullserviceMagento\Controller\Redirect\Cancel"
-                type="HiPay\FullserviceHyvaCheckout\Controller\Redirect\Cancel"/>
-    <type name="HiPay\FullserviceHyvaCheckout\Controller\Redirect\Cancel">
-        <arguments>
-            <argument name="cart" xsi:type="object">Magento\Checkout\Model\Cart\Proxy</argument>
-        </arguments>
-    </type>
 
     <type name="Hyva\CompatModuleFallback\Model\CompatModuleRegistry">
         <arguments>
