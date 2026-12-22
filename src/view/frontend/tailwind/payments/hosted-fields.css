@@ -5,3 +5,17 @@
 #hipay-saved-cards .hipay-field-container input[type="checkbox"] {
     @apply hidden;
 }
+
+#hipay-container-hosted-fields {
+    container-type: inline-size;
+}
+
+@container (max-width: 540px) {
+    #hipay-saved-cards .card-infos {
+        grid-template-columns: 1fr;
+    }
+
+    #hipay-saved-cards .card-infos :not(.card-infos-left) {
+        justify-content: flex-start;
+    }
+}
