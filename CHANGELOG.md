@@ -4,6 +4,7 @@
 - **Fix** : Fixed Apple Pay showing the terms and conditions message and the unsupported browser message at the same time.
 - **Fix** : Fixed saved cards (one-click) layout overflowing the payment column in the Hyvä one-page checkout.
 - **Fix** : Fixed saved card deletion from the customer account.
+- **Fix** : Fixed security of order cancellation on return from the HiPay payment page.
 
 ## 1.5.0
 - **Add** : Added Bizum payment method.
