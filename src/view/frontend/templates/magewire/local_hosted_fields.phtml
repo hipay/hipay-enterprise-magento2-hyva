@@ -40,7 +40,7 @@ $informativeMessage = $informativeMessages[$productCode] ?? null;
 $containerStyle = in_array($productCode, ['mbway', 'bizum', 'bancomatpay'], true) ? 'padding-top: 1.25rem;' : '';
 ?>
 <div
-    x-data="hipayCheckoutLocalHostedFields"
+    data-hipay-method="<?= $escaper->escapeHtmlAttr($methodCode) ?>"
     data-method="<?= $escaper->escapeHtmlAttr($methodCode) ?>"
     data-product="<?= $escaper->escapeHtmlAttr($productCode) ?>"
     data-wire-id="<?= $escaper->escapeHtmlAttr($magewire->getId()) ?>"

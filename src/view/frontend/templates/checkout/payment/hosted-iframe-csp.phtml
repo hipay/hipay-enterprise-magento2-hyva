@@ -15,103 +15,88 @@
 
 /**
  * @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
  */
+
+$methodCodes = array_values((array) $block->getData('method_codes'));
 ?>
 <script>
     "use strict";
 
-    /**
-     * Iframe-mode payment renderer for Hyvä Checkout (Multibanco...).
-     * Uses a dedicated "Continue" button and disables the native place-order button,
-     * then shows the HiPay payment page in an iframe once the pending order is placed.
-     */
-    function hipayCheckoutHostedIframe() {
-        const alpineRoot = this.$el;
+    (function () {
+        const kit = window.hipayPaymentKit;
+        const formHelper = window.hipayFormHelper;
 
-        const methodCode = alpineRoot.dataset.method;
+        const methodCodes = JSON.parse("<?= $escaper->escapeJs((string) json_encode($methodCodes)) ?>");
 
-        let generalConfig = {};
-        try { generalConfig = JSON.parse(alpineRoot.dataset.generalConfig || "{}"); } catch (e) {}
+        function createIframeMethod(methodCode) {
+            let inAction = false;
 
-        const full = generalConfig?.payment?.hiPayFullservice || {};
-        const afterUrl = (full.afterPlaceOrderUrl || {})[methodCode] || "";
-        const height = (full.iFrameHeight || {})[methodCode] || "450px";
-
-        const selectors = {};
-
-        // Cache the DOM nodes used by this renderer.
-        function initSelectors() {
-            selectors.continueWrapper = alpineRoot.querySelector(".iframe-continue");
-            selectors.continueBtn = selectors.continueWrapper
-                ? selectors.continueWrapper.querySelector("button")
-                : null;
-            selectors.iframeContainer = alpineRoot.querySelector(".iframe-container");
-            selectors.iframe = alpineRoot.querySelector("iframe");
-        }
-
-        function setNativePlaceOrderDisabled(disabled) {
-            const btn = document.querySelector(".btn-place-order");
-            if (!btn) return;
-
-            if (disabled) {
-                btn.setAttribute("disabled", "disabled");
-            } else {
-                btn.removeAttribute("disabled");
-            }
-        }
-
-        // Validate, place the pending order, then show the HiPay page in the iframe.
-        async function placePendingPaymentOrder() {
-            const isValid = await hyvaCheckout.validation.validate();
-            if (!isValid) return;
-
-            return hyvaCheckout.main.getWireComponent()
-                .placeOrder()
-                .then(() => {
-                    if (selectors.iframe && afterUrl) {
-                        selectors.iframe.style.height = height;
-                        selectors.iframe.src = afterUrl;
-                    }
-                    if (selectors.iframeContainer) selectors.iframeContainer.style.display = "block";
-                    if (selectors.continueWrapper) selectors.continueWrapper.style.display = "none";
-                    setNativePlaceOrderDisabled(true);
-                });
-        }
-
-        // Wire the Continue button and disable the native place-order button.
-        function initializeUi() {
-            initSelectors();
-
-            if (selectors.continueBtn && !selectors.continueBtn.dataset.hipayBound) {
-                selectors.continueBtn.dataset.hipayBound = "1";
-                selectors.continueBtn.addEventListener("click", () => placePendingPaymentOrder());
+            function getElement(ctx, selector) {
+                const root = ctx.root;
+                return root ? root.querySelector(selector) : null;
             }
 
-            setNativePlaceOrderDisabled(true);
-        }
+            function readConfig(root) {
+                const general = kit.readJson(root, "generalConfig")?.payment?.hiPayFullservice || {};
 
-        function onDeactivate() {
-            setNativePlaceOrderDisabled(false);
-        }
-
-        return {
-            init() {
-                if (!window.hipayPaymentBus) return;
-
-                window.hipayPaymentBus.register(methodCode, {
-                    onActivate: initializeUi,
-                    onDeactivate: onDeactivate
-                });
-
-                window.hipayPaymentBus.ensureActive(methodCode);
+                return {
+                    afterPlaceOrderUrl: general.afterPlaceOrderUrl?.[methodCode] || "",
+                    iframeHeight: general.iFrameHeight?.[methodCode] || "450px"
+                };
             }
-        };
-    }
 
-    window.addEventListener(
-        "alpine:init",
-        () => Alpine.data("hipayCheckoutHostedIframe", hipayCheckoutHostedIframe),
-        { once: true }
-    );
+            function showIframe(ctx) {
+                const config = readConfig(ctx.root);
+                const iframe = getElement(ctx, "iframe");
+                const iframeContainer = getElement(ctx, ".iframe-container");
+                const continueWrapper = getElement(ctx, ".iframe-continue");
+
+                if (iframe && config.afterPlaceOrderUrl) {
+                    iframe.style.height = config.iframeHeight;
+                    iframe.src = config.afterPlaceOrderUrl;
+                }
+
+                if (iframeContainer) iframeContainer.style.display = "block";
+                if (continueWrapper) continueWrapper.style.display = "none";
+
+                inAction = true;
+            }
+
+            return {
+                initialize: function (ctx) {
+                    inAction = false;
+
+                    ctx.scope.on(getElement(ctx, ".iframe-continue button"), "click", function () {
+                        kit.place(methodCode);
+                    });
+
+                    formHelper.syncOnFormChange(ctx.scope, function () {
+                        if (ctx.isActive()) formHelper.setPlaceOrderDisabled(true);
+                    });
+
+                    formHelper.setPlaceOrderDisabled(true);
+                },
+
+                uninitialize: function () {
+                    inAction = false;
+                },
+
+                canPlaceOrder: function () {
+                    return !inAction;
+                },
+
+                placeOrder: async function (ctx, fallback) {
+                    await kit.placeOrder(fallback);
+                    showIframe(ctx);
+                }
+            };
+        }
+
+        methodCodes.forEach(function (methodCode) {
+            kit.register(methodCode, createIframeMethod(methodCode));
+        });
+    })();
 </script>
 <?php $hyvaCsp->registerInlineScript() ?>

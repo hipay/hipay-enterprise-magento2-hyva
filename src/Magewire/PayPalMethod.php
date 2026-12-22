@@ -7,6 +7,8 @@ namespace HiPay\FullserviceHyvaCheckout\Magewire;
 use HiPay\FullserviceHyvaCheckout\Model\Quote\TransactionAmount;
 use Magento\Checkout\Model\Session;
 use Magento\Quote\Api\CartRepositoryInterface;
+use Magento\Quote\Api\Data\PaymentInterface;
+use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magewirephp\Magewire\Component;
@@ -65,7 +67,7 @@ class PayPalMethod extends Component
     /**
      * Return quote totals required by the PayPal frontend component.
      *
-     * @return array{currency_code: string, base_total: float}
+     * @return array{currency_code: string, total: float}
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
@@ -75,7 +77,7 @@ class PayPalMethod extends Component
 
         return [
             'currency_code' => $this->transactionAmount->getCurrencyCode($quote),
-            'base_total' => $this->transactionAmount->getAmount($quote),
+            'total' => $this->transactionAmount->getAmount($quote),
         ];
     }
 
@@ -90,7 +92,10 @@ class PayPalMethod extends Component
     {
         $quote = $this->checkoutSession->getQuote();
         $payment = $quote->getPayment();
-        $payment->setAdditionalInformation($value['additionalData'] ?? null);
+        $payment->setAdditionalInformation([]);
+        $payment->getMethodInstance()->assignData(new DataObject([
+            PaymentInterface::KEY_ADDITIONAL_DATA => (array) ($value['additionalData'] ?? []),
+        ]));
         $quote->setPayment($payment);
         $this->quoteRepository->save($quote);
     }

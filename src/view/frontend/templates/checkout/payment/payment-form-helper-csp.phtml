@@ -72,22 +72,51 @@
             },
 
             /**
-             * Run the callback on form changes and return the listener.
+             * Return true when every agreement checkbox is checked.
              */
-            startFormSync: function (callback, events) {
-                var evts = Array.isArray(events) ? events : ["input", "change", "livewire:update"];
-                var listener = function () { callback(); };
-                evts.forEach(function (ev) { document.addEventListener(ev, listener); });
-                return listener;
+            areAgreementsChecked: function () {
+                var inputs = document.querySelectorAll("input[id^='agreement_']");
+
+                for (var i = 0; i < inputs.length; i++) {
+                    if (!inputs[i].checked) return false;
+                }
+
+                return true;
             },
 
             /**
-             * Remove a listener returned by startFormSync().
+             * Show or hide a message element.
              */
-            stopFormSync: function (listener, events) {
-                if (!listener) return;
-                var evts = Array.isArray(events) ? events : ["input", "change", "livewire:update"];
-                evts.forEach(function (ev) { document.removeEventListener(ev, listener); });
+            toggle: function (element, visible) {
+                if (!element) return;
+
+                element.classList.toggle("hidden", !visible);
+                element.style.display = visible ? "block" : "";
+            },
+
+            /**
+             * Run the callback on form changes until the scope is disposed.
+             */
+            syncOnFormChange: function (scope, callback) {
+                ["input", "change", "livewire:update"].forEach(function (type) {
+                    scope.on(document, type, function () {
+                        callback();
+                    });
+                });
+            },
+
+            /**
+             * Enable or disable the Hyvä place order button.
+             */
+            setPlaceOrderDisabled: function (disabled) {
+                var button = document.querySelector(".btn-place-order");
+                if (!button) return;
+
+                if (disabled) {
+                    button.setAttribute("disabled", "disabled");
+                } else {
+                    button.removeAttribute("disabled");
+                }
             }
         };
     })();

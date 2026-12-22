@@ -15,198 +15,97 @@
 
 /**
  * @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
  */
+
+$methodCodes = array_values((array) $block->getData('method_codes'));
 ?>
 <script>
     "use strict";
 
-    /**
-     * Generic local hosted-fields renderer for Hyvä Checkout (iDEAL, bancontact, mbway...).
-     * Behavior is driven by the product code carried by each method instance.
-     */
-    function hipayCheckoutLocalHostedFields() {
-        const alpineRoot = this.$el;
+    (function () {
+        const kit = window.hipayPaymentKit;
+        const walletKit = window.hipayWalletKit;
 
-        const methodCode = alpineRoot.dataset.method;
-        const productCode = alpineRoot.dataset.product;
-        const wireId = alpineRoot.dataset.wireId;
+        const methodCodes = JSON.parse("<?= $escaper->escapeJs((string) json_encode($methodCodes)) ?>");
 
-        if (!window.hipayLocalHostedFieldsInstances) {
-            window.hipayLocalHostedFieldsInstances = {};
-        }
+        function createLocalHostedFields(methodCode) {
+            let hostedFields = null;
 
-        let localConfig = {};
-        let generalConfig = {};
+            function readConfig(root) {
+                const method = kit.readJson(root, "localConfig")?.payment?.[methodCode] || {};
+                const general = kit.readJson(root, "generalConfig")?.payment?.hiPayFullservice || {};
 
-        try { localConfig = JSON.parse(alpineRoot.dataset.localConfig || "{}"); } catch (e) {}
-        try { generalConfig = JSON.parse(alpineRoot.dataset.generalConfig || "{}"); } catch (e) {}
-
-        const component = {
-            env: "",
-            apiUsernameTokenJs: "",
-            apiPasswordTokenJs: "",
-            locale: "en",
-            hipayHostedFields: null,
-            configHipay: null
-        };
-
-        let hyvaRegistered = false;
-
-        function getDomRoot() {
-            return document.getElementById("hipay-container-hosted-fields-" + productCode);
-        }
-
-        // Read backend config and populate runtime component state.
-        function initComponent() {
-            const method = localConfig?.payment?.[methodCode];
-            const full = generalConfig?.payment?.hiPayFullservice;
-
-            if (method) {
-                component.env = method.env;
-                component.apiUsernameTokenJs = method.apiUsernameTokenJs;
-                component.apiPasswordTokenJs = method.apiPasswordTokenJs;
+                return {
+                    productCode: (root && root.dataset.product) || "",
+                    env: method.env,
+                    username: method.apiUsernameTokenJs,
+                    password: method.apiPasswordTokenJs,
+                    locale: general.locale?.[methodCode] || "en"
+                };
             }
 
-            if (full) {
-                component.locale = full.locale?.[methodCode] || component.locale;
+            function getSdk(config) {
+                if (typeof window.HiPay !== "function") return null;
+
+                return walletKit.getSdk(methodCode, {
+                    username: config.username,
+                    password: config.password,
+                    environment: config.env,
+                    lang: config.locale.length > 2 ? config.locale.slice(0, 2) : "en"
+                });
             }
 
-            component.configHipay = {
-                selector: "hipay-container-hosted-fields-" + productCode,
-                template: "auto"
+            return {
+                initialize: function (ctx) {
+                    const config = readConfig(ctx.root);
+                    const selector = "hipay-container-hosted-fields-" + config.productCode;
+                    const container = ctx.root ? ctx.root.querySelector("[id='" + selector + "']") : null;
+                    const sdk = getSdk(config);
+
+                    if (!container || !sdk || !config.productCode) return;
+
+                    container.innerHTML = "";
+                    hostedFields = sdk.create(config.productCode, {
+                        selector: selector,
+                        template: "auto"
+                    });
+                },
+
+                uninitialize: function () {
+                    if (hostedFields && typeof hostedFields.destroy === "function") {
+                        try { hostedFields.destroy(); } catch (e) {}
+                    }
+
+                    hostedFields = null;
+                },
+
+                placeOrder: async function (ctx, fallback) {
+                    if (!hostedFields) {
+                        throw new Error("HiPay hosted fields are not initialized.");
+                    }
+
+                    const response = await hostedFields.getPaymentData();
+
+                    await kit.setPaymentData(methodCode, {
+                        additionalData: {
+                            cc_type: response.payment_product,
+                            payment_product: response.payment_product,
+                            issuer_bank_id: response.issuer_bank_id,
+                            phone: response.phone,
+                            browser_info: JSON.stringify(response.browser_info)
+                        }
+                    });
+
+                    await kit.placeOrder(fallback);
+                }
             };
         }
 
-        // Initialize HiPay SDK shared across methods.
-        function initHipaySdk() {
-            const lang = component.locale && component.locale.length > 2
-                ? component.locale.substr(0, 2)
-                : "en";
-
-            window.hipaySdk = new HiPay({
-                username: component.apiUsernameTokenJs,
-                password: component.apiPasswordTokenJs,
-                environment: component.env,
-                lang: lang
-            });
-        }
-
-        function domHasInjectedContent() {
-            const root = getDomRoot();
-            return !!(root && root.children.length > 0);
-        }
-
-        // Create the local hosted-fields widget, reusing the instance that survived a re-render.
-        function createHostedFieldsIfNeeded() {
-            const existing = window.hipayLocalHostedFieldsInstances[productCode];
-
-            if (existing && domHasInjectedContent()) {
-                component.hipayHostedFields = existing;
-                return;
-            }
-
-            const root = getDomRoot();
-            if (root) root.innerHTML = "";
-
-            if (!window.hipaySdk) initHipaySdk();
-
-            component.hipayHostedFields = window.hipaySdk.create(productCode, component.configHipay);
-            window.hipayLocalHostedFieldsInstances[productCode] = component.hipayHostedFields;
-        }
-
-        function ensureUiOnActivate() {
-            if (!getDomRoot()) return;
-
-            initComponent();
-            createHostedFieldsIfNeeded();
-        }
-
-        // Fetch payment data from the SDK, persist it, then place the order.
-        async function placeOrder() {
-            if (!component.hipayHostedFields) {
-                throw new Error("HiPay hosted fields are not initialized.");
-            }
-
-            const response = await component.hipayHostedFields.getPaymentData();
-
-            await Magewire.find(wireId).call("setPaymentData", {
-                additionalData: {
-                    cc_type: response.payment_product,
-                    payment_product: response.payment_product,
-                    issuer_bank_id: response.issuer_bank_id,
-                    phone: response.phone,
-                    browser_info: JSON.stringify(response.browser_info)
-                }
-            });
-
-            await hyvaCheckout.main.getWireComponent().placeOrder();
-        }
-
-        // Register this payment method in Hyvä Checkout once.
-        function registerWithHyvaOnce() {
-            if (!getDomRoot()) return;
-            if (hyvaRegistered) return;
-
-            const existingMethod = hyvaCheckout.payment.getByCode(methodCode);
-
-            if (existingMethod) {
-                existingMethod.initialize = async function () {
-                    initComponent();
-                };
-                existingMethod.placeOrderViaJs = function () {
-                    return true;
-                };
-                existingMethod.placeOrder = async function () {
-                    return placeOrder();
-                };
-
-                hyvaRegistered = true;
-                initComponent();
-                return;
-            }
-
-            hyvaRegistered = true;
-
-            hyvaCheckout.payment.registerMethod({
-                code: methodCode,
-                method: {
-                    async initialize() {
-                        initComponent();
-                    },
-
-                    placeOrderViaJs() {
-                        return true;
-                    },
-
-                    async placeOrder() {
-                        return placeOrder();
-                    }
-                }
-            });
-
-            initComponent();
-        }
-
-        return {
-            init() {
-                if (!window.hipayPaymentBus) return;
-
-                registerWithHyvaOnce();
-
-                window.hipayPaymentBus.register(methodCode, {
-                    onActivate: ensureUiOnActivate,
-                    onDeactivate() {}
-                });
-
-                window.hipayPaymentBus.ensureActive(methodCode);
-            }
-        };
-    }
-
-    window.addEventListener(
-        "alpine:init",
-        () => Alpine.data("hipayCheckoutLocalHostedFields", hipayCheckoutLocalHostedFields),
-        { once: true }
-    );
+        methodCodes.forEach(function (methodCode) {
+            kit.register(methodCode, createLocalHostedFields(methodCode));
+        });
+    })();
 </script>
 <?php $hyvaCsp->registerInlineScript() ?>

@@ -31,7 +31,7 @@ $oneClickEnabled = (bool) $configViewModel->getOneClickEnabled(HostedFieldsMetho
 $customerCards = $configViewModel->getCustomerCards();
 ?>
 <div
-    x-data="hipayCheckoutHostedFields"
+    data-hipay-method="<?= $escaper->escapeHtmlAttr(HostedFieldsMethod::HIPAY_METHOD_CODE) ?>"
     data-method="<?= $escaper->escapeHtmlAttr(HostedFieldsMethod::HIPAY_METHOD_CODE) ?>"
     data-wire-id="<?= $escaper->escapeHtmlAttr($magewire->getId()) ?>"
     data-cc-config="<?=

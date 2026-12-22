@@ -1,0 +1,339 @@
+<?php
+/**
+ * HiPay Fullservice Magento - Hyvä Checkout
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Apache 2.0 Licence
+ * that is bundled with this package in the file LICENSE.md.
+ * It is also available through the world-wide-web at this URL:
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * @copyright Copyright (c) 2024 - HiPay
+ * @license   http://www.apache.org/licenses/LICENSE-2.0 Apache 2.0 Licence
+ */
+
+/**
+ * @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp
+ * @var \Hyva\Theme\Model\ViewModelRegistry $viewModels
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+$configViewModel = $viewModels->require(\HiPay\FullserviceHyvaCheckout\ViewModel\Config::class);
+$googlePayViewModel = $viewModels->require(\HiPay\FullserviceHyvaCheckout\ViewModel\GooglePay::class);
+?>
+<?php if ($googlePayViewModel->isActive()): ?>
+    <?php $quoteInformations = $googlePayViewModel->getQuoteInformations(); ?>
+    <div
+        id="hipay-googlepay-availability"
+        class="hidden"
+        data-googlepay-config="<?= $escaper->escapeHtmlAttr($configViewModel->getSerializedGooglePayConfig()) ?>"
+        data-locale="<?= $escaper->escapeHtmlAttr($googlePayViewModel->getLocale()) ?>"
+        data-grand-total="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['grand_total'] ?? '0')) ?>"
+        data-country-code="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['country_id'] ?? '')) ?>"
+        data-currency-code="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['currency_code'] ?? '')) ?>"
+    >
+        <div id="hipay-googlepay-probe"></div>
+    </div>
+    <script>
+        "use strict";
+
+        (function () {
+            const kit = window.hipayPaymentKit;
+            const formHelper = window.hipayFormHelper;
+            const walletKit = window.hipayWalletKit;
+
+            const methodCode = "hipay_googlepay";
+            const selectorId = "hipay-googlepay";
+            const probeId = "hipay-googlepay-probe";
+
+            function getState() {
+                return walletKit.getState(methodCode);
+            }
+
+            function readConfig(el) {
+                const dataset = el ? el.dataset : {};
+                const googlePay = kit.readJson(el, "googlepayConfig")?.payment?.hipay_googlepay || {};
+                const general = kit.readJson(el, "generalConfig")?.payment?.hiPayFullservice || {};
+
+                return {
+                    tocEnabled: dataset.tocEnabled === "1",
+                    errorMessage: dataset.errorMessage || "",
+                    eci: general.defaultEci || "",
+                    locale: dataset.locale || general.locale?.[methodCode] || "en_us",
+                    env: googlePay.env || "stage",
+                    username: googlePay.apiUsernameTokenJs || "",
+                    password: googlePay.apiPasswordTokenJs || "",
+                    displayName: googlePay.display_name || ""
+                };
+            }
+
+            function buildRequest(el) {
+                const grandTotal = parseFloat((el && el.dataset.grandTotal) || "0");
+
+                return {
+                    amount: (Number.isFinite(grandTotal) ? grandTotal : 0).toFixed(2),
+                    currencyCode: (el && el.dataset.currencyCode) || "",
+                    countryCode: (el && el.dataset.countryCode) || "",
+                    supportedNetworks: ["visa", "mastercard", "maestro", "cb"]
+                };
+            }
+
+            function getSdk(config) {
+                if (typeof window.HiPay !== "function" || !config.username) return null;
+
+                return walletKit.getSdk(methodCode, {
+                    username: config.username,
+                    password: config.password,
+                    environment: config.env,
+                    lang: config.locale.length > 2 ? config.locale.slice(0, 2) : "en"
+                });
+            }
+
+            function markUnavailable() {
+                getState().allowed = false;
+                kit.hideOption(methodCode, true);
+            }
+
+            function getButtonContainer(ctx) {
+                const root = ctx.root;
+                return root ? root.querySelector("[id='" + selectorId + "']") : null;
+            }
+
+            function setRoleVisible(ctx, role, visible) {
+                const root = ctx.root;
+                formHelper.toggle(root ? root.querySelector("[data-role='" + role + "']") : null, visible);
+            }
+
+            function setButtonVisible(ctx, visible) {
+                const btn = getButtonContainer(ctx);
+                if (btn) btn.style.display = visible ? "" : "none";
+            }
+
+            function hideMessages(ctx) {
+                setRoleVisible(ctx, "googlepay-agreements-warning", false);
+                setRoleVisible(ctx, "googlepay-required-fields-warning", false);
+            }
+
+            function syncFormState(ctx) {
+                if (!ctx.isActive()) return;
+
+                formHelper.setPlaceOrderDisabled(true);
+                hideMessages(ctx);
+
+                if (getState().allowed === false) {
+                    setButtonVisible(ctx, false);
+                    kit.hideOption(methodCode, true);
+                    return;
+                }
+
+                if (readConfig(ctx.root).tocEnabled && !formHelper.areAgreementsChecked()) {
+                    setButtonVisible(ctx, false);
+                    setRoleVisible(ctx, "googlepay-agreements-warning", true);
+                    return;
+                }
+
+                if (!formHelper.areAddressFieldsFilled()) {
+                    setButtonVisible(ctx, false);
+                    setRoleVisible(ctx, "googlepay-required-fields-warning", true);
+                    return;
+                }
+
+                setButtonVisible(ctx, true);
+            }
+
+            function readCcType(response) {
+                return String((response && response.payment_product) || "")
+                    .toLowerCase()
+                    .replace(/ /g, "-");
+            }
+
+            async function onPaymentAuthorized(ctx, response) {
+                const config = readConfig(ctx.root);
+
+                if (config.tocEnabled && !formHelper.areAgreementsChecked()) {
+                    syncFormState(ctx);
+                    return;
+                }
+
+                formHelper.cleanupStaleRequiredAttributes();
+
+                await kit.place(methodCode, {
+                    additionalData: {
+                        card_token: response.token,
+                        eci: config.eci,
+                        cc_type: readCcType(response),
+                        browser_info: response.browser_info ? JSON.stringify(response.browser_info) : "",
+                        fingerprint: response.device_fingerprint || ""
+                    }
+                });
+            }
+
+            function createGooglePay(ctx) {
+                const root = ctx.root;
+                const config = readConfig(root);
+                const container = getButtonContainer(ctx);
+                const sdk = getSdk(config);
+
+                if (!sdk) {
+                    markUnavailable();
+                    return;
+                }
+
+                if (!container) return;
+
+                const request = buildRequest(root);
+
+                let mounted = null;
+                try {
+                    mounted = walletKit.mount(methodCode, container, JSON.stringify(request), function () {
+                        return {
+                            instance: sdk.create("wallet", {
+                                selector: selectorId,
+                                provider: "googlepay",
+                                displayName: config.displayName,
+                                existingPaymentMethodRequired: false,
+                                request: request
+                            }),
+                            config: request
+                        };
+                    });
+                } catch (error) {
+                    getState().allowed = false;
+                    syncFormState(ctx);
+                    return;
+                }
+
+                if (!mounted || !mounted.created) return;
+
+                const instance = mounted.instance;
+
+                instance.on("ready", function () {
+                    if (!walletKit.isCurrent(methodCode, instance)) return;
+
+                    getState().allowed = true;
+                    syncFormState(ctx);
+                });
+
+                instance.on("unavailable", function () {
+                    if (!walletKit.isCurrent(methodCode, instance)) return;
+
+                    getState().allowed = false;
+                    syncFormState(ctx);
+                });
+
+                instance.on("paymentAuthorized", function (response) {
+                    onPaymentAuthorized(ctx, response);
+                });
+
+                instance.on("paymentFailed", function () {
+                    hyvaCheckout.message.alert(config.errorMessage);
+                });
+            }
+
+            function finishProbe(instance, allowed) {
+                if (!walletKit.isCurrent(methodCode, instance)) return;
+
+                walletKit.destroy(methodCode, document.getElementById(probeId));
+                getState().allowed = allowed;
+                if (!allowed) kit.hideOption(methodCode, true);
+            }
+
+            function checkAvailability() {
+                const availabilityEl = document.getElementById("hipay-googlepay-availability");
+                const state = getState();
+
+                if (!availabilityEl || state.allowed !== undefined || state.instance) return;
+                if (!document.getElementById("payment-method-option-" + methodCode)) return;
+
+                const config = readConfig(availabilityEl);
+                const sdk = getSdk(config);
+
+                if (!sdk) {
+                    markUnavailable();
+                    return;
+                }
+
+                const request = buildRequest(availabilityEl);
+                const probeContainer = document.getElementById(probeId);
+
+                let mounted = null;
+                try {
+                    mounted = walletKit.mount(methodCode, probeContainer, JSON.stringify(request), function () {
+                        return {
+                            instance: sdk.create("wallet", {
+                                selector: probeId,
+                                provider: "googlepay",
+                                displayName: config.displayName,
+                                existingPaymentMethodRequired: false,
+                                request: request
+                            }),
+                            config: request
+                        };
+                    });
+                } catch (error) {
+                    markUnavailable();
+                    return;
+                }
+
+                if (!mounted || !mounted.created) return;
+
+                const instance = mounted.instance;
+
+                instance.on("ready", function () {
+                    finishProbe(instance, true);
+                });
+
+                instance.on("unavailable", function () {
+                    finishProbe(instance, false);
+                });
+            }
+
+            kit.register(methodCode, {
+                initialize: function (ctx) {
+                    formHelper.syncOnFormChange(ctx.scope, function () {
+                        syncFormState(ctx);
+                    });
+
+                    ctx.scope.observe(ctx.root, {
+                        attributes: true,
+                        attributeFilter: ["data-grand-total", "data-country-code", "data-currency-code"]
+                    }, function () {
+                        if (getState().allowed !== false) createGooglePay(ctx);
+                    });
+
+                    if (getState().allowed !== false) {
+                        createGooglePay(ctx);
+                    }
+
+                    syncFormState(ctx);
+                },
+
+                uninitialize: function (ctx) {
+                    walletKit.destroy(methodCode, getButtonContainer(ctx));
+                    hideMessages(ctx);
+                    setButtonVisible(ctx, true);
+                },
+
+                placeOrder: async function (ctx, fallback) {
+                    const payload = ctx.takePayload();
+
+                    if (!payload) {
+                        kit.fail(readConfig(ctx.root).errorMessage);
+                    }
+
+                    await kit.setPaymentData(methodCode, payload);
+                    await kit.placeOrder(fallback);
+                }
+            });
+
+            document.addEventListener("livewire:update", function () {
+                if (getState().allowed === false) kit.hideOption(methodCode, true);
+                checkAvailability();
+            });
+
+            window.addEventListener("DOMContentLoaded", checkAvailability);
+        })();
+    </script>
+    <?php $hyvaCsp->registerInlineScript() ?>
+<?php endif; ?>
