@@ -1,0 +1,125 @@
+<?php
+/**
+ * HiPay Fullservice Magento - Hyvä Checkout
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Apache 2.0 Licence
+ * that is bundled with this package in the file LICENSE.md.
+ * It is also available through the world-wide-web at this URL:
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * @copyright Copyright (c) 2024 - HiPay
+ * @license   http://www.apache.org/licenses/LICENSE-2.0 Apache 2.0 Licence
+ */
+
+/**
+ * @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp
+ */
+?>
+<script>
+    "use strict";
+
+    (function () {
+        if (window.hipayWalletKit) return;
+
+        var sdks = {};
+        var states = {};
+
+        function getState(key) {
+            if (!states[key]) {
+                states[key] = {
+                    instance: null,
+                    config: null,
+                    signature: null,
+                    container: null
+                };
+            }
+
+            return states[key];
+        }
+
+        function isRendered(container) {
+            return !!(container && container.isConnected && container.childElementCount > 0);
+        }
+
+        function destroy(key, container) {
+            var state = getState(key);
+
+            if (state.instance && typeof state.instance.destroy === "function") {
+                try { state.instance.destroy(); } catch (e) {}
+            }
+
+            [container, state.container].forEach(function (target) {
+                if (target) target.innerHTML = "";
+            });
+
+            state.instance = null;
+            state.config = null;
+            state.signature = null;
+            state.container = null;
+        }
+
+        window.hipayWalletKit = {
+            getSdk: function (key, credentials) {
+                if (typeof window.HiPay !== "function") return null;
+
+                var options = {
+                    username: credentials.username || "",
+                    password: credentials.password || "",
+                    environment: credentials.environment || "",
+                    lang: credentials.lang || "en"
+                };
+                var signature = JSON.stringify(options);
+
+                if (sdks[key] && sdks[key].signature === signature) {
+                    return sdks[key].sdk;
+                }
+
+                if (credentials.cspNonce) {
+                    options.cspNonce = credentials.cspNonce;
+                }
+
+                sdks[key] = {
+                    signature: signature,
+                    sdk: new window.HiPay(options)
+                };
+
+                return sdks[key].sdk;
+            },
+
+            getState: getState,
+
+            isRendered: isRendered,
+
+            isCurrent: function (key, instance) {
+                return !!instance && getState(key).instance === instance;
+            },
+
+            mount: function (key, container, signature, factory) {
+                var state = getState(key);
+
+                if (state.instance && state.signature === signature && state.container === container
+                    && isRendered(container)
+                ) {
+                    return { instance: state.instance, config: state.config, created: false };
+                }
+
+                destroy(key, container);
+
+                var created = factory();
+                if (!created || !created.instance) return null;
+
+                state.instance = created.instance;
+                state.config = created.config || null;
+                state.signature = signature;
+                state.container = container;
+
+                return { instance: created.instance, config: state.config, created: true };
+            },
+
+            destroy: destroy
+        };
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

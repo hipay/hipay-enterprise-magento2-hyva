@@ -27,7 +27,7 @@ $configViewModel = $viewModels->require(Config::class);
 $methodCode = (string) $block->getData('method_code');
 ?>
 <div
-    x-data="hipayCheckoutHostedIframe"
+    data-hipay-method="<?= $escaper->escapeHtmlAttr($methodCode) ?>"
     data-method="<?= $escaper->escapeHtmlAttr($methodCode) ?>"
     data-general-config="<?= $escaper->escapeHtmlAttr($configViewModel->getSerializedConfig()) ?>"
 >

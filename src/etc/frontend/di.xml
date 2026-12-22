@@ -51,6 +51,9 @@
                 <item name="hipay_applepay" xsi:type="object">
                     HiPay\FullserviceHyvaCheckout\Model\Magewire\Payment\PlaceOrderService
                 </item>
+                <item name="hipay_googlepay" xsi:type="object">
+                    HiPay\FullserviceHyvaCheckout\Model\Magewire\Payment\PlaceOrderService
+                </item>
                 <item name="hipay_paypalapi" xsi:type="object">
                     HiPay\FullserviceHyvaCheckout\Model\Magewire\Payment\PlaceOrderService
                 </item>
@@ -97,6 +100,16 @@
         </arguments>
     </type>
     <type name="HiPay\FullserviceHyvaCheckout\Magewire\ApplePayMethod">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="HiPay\FullserviceHyvaCheckout\Magewire\GooglePayMethod">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="HiPay\FullserviceHyvaCheckout\ViewModel\GooglePay">
         <arguments>
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
         </arguments>

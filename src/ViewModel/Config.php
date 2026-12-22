@@ -7,6 +7,7 @@ namespace HiPay\FullserviceHyvaCheckout\ViewModel;
 use HiPay\FullserviceMagento\Block\Adminhtml\HipayConfig;
 use HiPay\FullserviceMagento\Model\Method\Providers\ApplepayConfigProvider;
 use HiPay\FullserviceMagento\Model\Method\Providers\CcConfigProvider;
+use HiPay\FullserviceMagento\Model\Method\Providers\GooglepayConfigProvider;
 use HiPay\FullserviceMagento\Model\Method\Providers\PaypalConfigProvider as GeneralPaypalConfigProvider;
 use HiPay\FullserviceMagento\Model\PaypalConfigProvider;
 use HiPay\FullserviceMagento\Model\Method\Providers\GenericConfigProvider;
@@ -41,6 +42,7 @@ class Config implements ArgumentInterface
      * @param HipayConfig $hipayConfig
      * @param ScopeConfigInterface $scopeConfig
      * @param LocalConfigProvider $localConfigProvider
+     * @param GooglepayConfigProvider $googlepayConfigProvider
      */
     public function __construct(
         private CcConfigProvider $creditCardConfigProvider,
@@ -52,6 +54,7 @@ class Config implements ArgumentInterface
         private HipayConfig $hipayConfig,
         private ScopeConfigInterface $scopeConfig,
         private LocalConfigProvider $localConfigProvider,
+        private GooglepayConfigProvider $googlepayConfigProvider,
     ) {
     }
 
@@ -121,6 +124,14 @@ class Config implements ArgumentInterface
     public function getSerializedApplePayConfig(): string
     {
         return $this->serializer->serialize($this->applepayConfigProvider->getConfig());
+    }
+
+    /**
+     * Return serialized Google Pay configuration for the Hyva frontend component.
+     */
+    public function getSerializedGooglePayConfig(): string
+    {
+        return $this->serializer->serialize($this->googlepayConfigProvider->getConfig());
     }
 
     /**

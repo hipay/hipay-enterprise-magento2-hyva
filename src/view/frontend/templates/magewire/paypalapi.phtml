@@ -30,11 +30,11 @@ $nonceViewModel = $viewModels->require(NonceProvider::class);
 $isPayPalV2 = (bool) $configViewModel->isPayPalV2();
 
 $quote = (array) $magewire->getQuoteInformations();
-$amount = (string) ($quote['base_total'] ?? '0');
+$amount = (string) ($quote['total'] ?? '0');
 $currency = (string) ($quote['currency_code'] ?? 'EUR');
 ?>
 <div
-    x-data="hipayCheckoutPaypalApi"
+    data-hipay-method="<?= $escaper->escapeHtmlAttr(Paypal::HIPAY_METHOD_CODE) ?>"
     data-wire-id="<?= $escaper->escapeHtmlAttr($magewire->getId()) ?>"
     data-method="<?= $escaper->escapeHtmlAttr(Paypal::HIPAY_METHOD_CODE) ?>"
     data-is-paypal-v2="<?= $isPayPalV2 ? '1' : '0' ?>"

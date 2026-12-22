@@ -5,6 +5,10 @@
 - **Fix** : Fixed saved cards (one-click) layout overflowing the payment column in the Hyvä one-page checkout.
 - **Fix** : Fixed saved card deletion from the customer account.
 - **Fix** : Fixed security of order cancellation on return from the HiPay payment page.
+- **Add** : Added Google Pay payment method.
+- **Add** : Added native Hyvä Checkout payment API integration with a shared payment script for all payment methods.
+- **Fix** : Fixed security of payment data sent from the checkout: only the fields allowed by each payment method are saved.
+- **Add** : Added compatibility with Hyvä Checkout 3.x.
 
 ## 1.5.0
 - **Add** : Added Bizum payment method.

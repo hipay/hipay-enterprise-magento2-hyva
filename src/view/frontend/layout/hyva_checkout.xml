@@ -73,6 +73,15 @@
                     </argument>
                 </arguments>
             </block>
+            <block name="checkout.payment.method.hipay_googlepay"
+                   as="hipay_googlepay"
+                   template="HiPay_FullserviceHyvaCheckout::magewire/googlepay.phtml">
+                <arguments>
+                    <argument name="magewire" xsi:type="object">
+                        \HiPay\FullserviceHyvaCheckout\Magewire\GooglePayMethod
+                    </argument>
+                </arguments>
+            </block>
             <block name="checkout.payment.method.hipay_hosted"
                    as="hipay_hosted"
                    template="HiPay_FullserviceHyvaCheckout::magewire/hosted.phtml">
@@ -167,26 +176,5 @@
                 </arguments>
             </block>
         </referenceBlock>
-        <referenceContainer name="magewire.plugin.scripts">
-            <block name="hipay.checkout.csp.form_helper"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/payment-form-helper-csp.phtml"/>
-            <block name="hipay.checkout.csp.payment_bus"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/payment-method-bus-csp.phtml"/>
-            <block name="hipay.checkout.csp.paypalapi"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/paypalapi-csp.phtml"/>
-            <block name="hipay.checkout.csp.applepay"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/applepay-csp.phtml"/>
-            <block name="hipay.checkout.csp.hosted"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/hosted-csp.phtml"/>
-            <block name="hipay.checkout.csp.hosted_fields"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/hosted-fields-csp.phtml"
-            />
-            <block name="hipay.checkout.csp.local_hosted_fields"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/local-hosted-fields-csp.phtml"
-            />
-            <block name="hipay.checkout.csp.hosted_iframe"
-                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/hosted-iframe-csp.phtml"
-            />
-        </referenceContainer>
     </body>
 </page>

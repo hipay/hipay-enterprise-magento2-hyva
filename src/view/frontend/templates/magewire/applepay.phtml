@@ -29,14 +29,14 @@ $configViewModel    = $viewModels->require(Config::class);
 $quoteInformations  = $magewire->getQuoteInformations();
 ?>
 <div
-    x-data="hipayCheckoutApplePay"
+    data-hipay-method="<?= $escaper->escapeHtmlAttr(ApplePay::HIPAY_METHOD_CODE) ?>"
     data-method="<?= $escaper->escapeHtmlAttr(ApplePay::HIPAY_METHOD_CODE) ?>"
     data-wire-id="<?= $escaper->escapeHtmlAttr($magewire->getId()) ?>"
     data-selector-id="hipay-apple-pay-button"
     data-toc-enabled="<?= $configViewModel->isTOCEnabled() ? '1' : '0' ?>"
     data-applepay-config="<?= $escaper->escapeHtmlAttr($configViewModel->getSerializedApplePayConfig()) ?>"
     data-general-config="<?= $escaper->escapeHtmlAttr($configViewModel->getSerializedConfig()) ?>"
-    data-grand-total="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['base_grand_total'] ?? '0')) ?>"
+    data-grand-total="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['grand_total'] ?? '0')) ?>"
     data-country-code="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['country_id'] ?? '')) ?>"
     data-currency-code="<?= $escaper->escapeHtmlAttr((string) ($quoteInformations['currency_code'] ?? '')) ?>"
 >

@@ -32,7 +32,7 @@ $oneClickEnabled = (bool) $configViewModel->getOneClickEnabled($methodCode);
 $customerCards = $configViewModel->getCustomerCards();
 ?>
 <div
-    x-data="hipayCheckoutHosted"
+    data-hipay-method="<?= $escaper->escapeHtmlAttr($methodCode) ?>"
     data-method="<?= $escaper->escapeHtmlAttr($methodCode) ?>"
     data-wire-id="<?= $escaper->escapeHtmlAttr($magewire->getId()) ?>"
     data-general-config="<?= $escaper->escapeHtmlAttr($configViewModel->getSerializedConfig()) ?>"
@@ -74,23 +74,6 @@ $customerCards = $configViewModel->getCustomerCards();
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <?php if (!$magewire->customerCardIsSelected && $oneClickEnabled): ?>
-                <div class="field save-cc">
-                    <div class="control">
-                        <input
-                            type="checkbox"
-                            name="payment[create_oneclick]"
-                            value="1"
-                            class="checkbox"
-                            id="hipay_hosted_create_oneclick"
-                        />
-                        <label class="label" for="hipay_hosted_create_oneclick">
-                            <span><?= $escaper->escapeHtml(__('Save this card for future use')) ?></span>
-                        </label>
                     </div>
                 </div>
             <?php endif; ?>
