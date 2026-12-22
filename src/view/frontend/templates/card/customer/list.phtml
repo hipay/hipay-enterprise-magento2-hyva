@@ -57,7 +57,8 @@ use Magento\Framework\Escaper;
                         <button
                             type="button"
                             class="btn btn-danger ml-auto"
-                            @click="openModal(<?= (int) $_card->getId(); ?>)"
+                            data-card-id="<?= (int) $_card->getId() ?>"
+                            @click="openModal"
                         >
                             <?= $escaper->escapeHtml(__('Delete')); ?>
                         </button>
@@ -77,7 +78,7 @@ use Magento\Framework\Escaper;
                     <form method="dialog">
                         <button class="btn" type="submit"><?= $escaper->escapeHtml(__('Cancel')); ?></button>
                     </form>
-                    <button class="btn btn-error ml-2" type="button" @click="confirmDelete()">
+                    <button class="btn btn-error ml-2" type="button" @click="confirmDelete">
                         <?= $escaper->escapeHtml(__('Delete')); ?>
                     </button>
                 </div>

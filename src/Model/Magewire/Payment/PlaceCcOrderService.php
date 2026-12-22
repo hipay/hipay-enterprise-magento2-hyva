@@ -56,7 +56,7 @@ class PlaceCcOrderService extends PlaceOrderService
         $quote = $this->checkoutSession->getQuote();
         $paymentConfig = $this->genericConfigProvider->getConfig()['payment'] ?? [];
 
-        if ($quote->getPayment()->getAdditionalInformation('can_redirect')) {
+        if ($quote->getPayment()->getAdditionalInformation('card_token')) {
             return true;
         }
 

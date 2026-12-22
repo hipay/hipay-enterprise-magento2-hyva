@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace HiPay\FullserviceHyvaCheckout\Magewire;
 
+use HiPay\FullserviceHyvaCheckout\Model\Quote\TransactionAmount;
 use Magento\Checkout\Model\Session;
 use Magento\Quote\Api\CartRepositoryInterface;
+use Magento\Quote\Api\Data\PaymentInterface;
+use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magewirephp\Magewire\Component;
@@ -26,15 +29,14 @@ use Magewirephp\Magewire\Component;
 class PayPalMethod extends Component
 {
     private const LISTENERS = [
+        'shipping_method_selected' => 'refresh',
         'coupon_code_applied' => 'refresh',
         'coupon_code_revoked' => 'refresh',
-        'billing_address_activated' => 'refresh',
-        'billing_address_submitted' => 'refresh',
-        'billing_as_shipping_address_updated' => 'refresh',
+        'shipping_address_saved' => 'refresh',
         'shipping_address_activated' => 'refresh',
-        'shipping_address_submitted' => 'refresh',
-        'guest_shipping_address_submitted' => 'refresh',
-        'guest_shipping_address_saved' => 'refresh',
+        'billing_address_saved' => 'refresh',
+        'billing_address_activated' => 'refresh',
+        'billing_as_shipping_address_updated' => 'refresh',
     ];
 
     /**
@@ -43,12 +45,14 @@ class PayPalMethod extends Component
     protected $listeners = self::LISTENERS;
 
     /**
-     * @param Session $checkoutSession
+     * @param Session                 $checkoutSession
      * @param CartRepositoryInterface $quoteRepository
+     * @param TransactionAmount       $transactionAmount
      */
     public function __construct(
         private Session $checkoutSession,
         private CartRepositoryInterface $quoteRepository,
+        private TransactionAmount $transactionAmount,
     ) {
     }
 
@@ -63,7 +67,7 @@ class PayPalMethod extends Component
     /**
      * Return quote totals required by the PayPal frontend component.
      *
-     * @return array{currency_code: string, base_total: float}
+     * @return array{currency_code: string, total: float}
      * @throws LocalizedException
      * @throws NoSuchEntityException
      */
@@ -72,8 +76,8 @@ class PayPalMethod extends Component
         $quote = $this->checkoutSession->getQuote();
 
         return [
-            'currency_code' => (string) $quote->getQuoteCurrencyCode(),
-            'base_total' => (float) $quote->getGrandTotal(),
+            'currency_code' => $this->transactionAmount->getCurrencyCode($quote),
+            'total' => $this->transactionAmount->getAmount($quote),
         ];
     }
 
@@ -88,7 +92,10 @@ class PayPalMethod extends Component
     {
         $quote = $this->checkoutSession->getQuote();
         $payment = $quote->getPayment();
-        $payment->setAdditionalInformation($value['additionalData'] ?? null);
+        $payment->setAdditionalInformation([]);
+        $payment->getMethodInstance()->assignData(new DataObject([
+            PaymentInterface::KEY_ADDITIONAL_DATA => (array) ($value['additionalData'] ?? []),
+        ]));
         $quote->setPayment($payment);
         $this->quoteRepository->save($quote);
     }

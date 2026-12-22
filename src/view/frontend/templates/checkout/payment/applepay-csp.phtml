@@ -20,142 +20,59 @@
 <script>
     "use strict";
 
-    function hipayCheckoutApplePay() {
-        const root = this.$el;
+    (function () {
+        const kit = window.hipayPaymentKit;
+        const formHelper = window.hipayFormHelper;
+        const walletKit = window.hipayWalletKit;
 
-        const methodCode = root.dataset.method;
-        const wireId = root.dataset.wireId;
-        const selectorId = root.dataset.selectorId;
-        const tocEnabled = root.dataset.tocEnabled === "1";
+        const methodCode = "hipay_applepay";
 
-        let hiPayApplePayConfig = {};
-        let hiPayGeneralConfig = {};
-        try { hiPayApplePayConfig = JSON.parse(root.dataset.applepayConfig || "{}"); } catch (e) {}
-        try { hiPayGeneralConfig = JSON.parse(root.dataset.generalConfig || "{}"); } catch (e) {}
+        let eligibility = null;
+        let eligibilityPromise = null;
 
-        let initialized = false;
-        let eligibilityChecked = false;
-        let applePayAllowed = null;
-        let eligibilityRetryTimer = null;
-        let eligibilityRetryCount = 0;
-        let quoteObserver = null;
-        let grandTotalObserver = null;
-        let applePayConfig = null;
-        let hyvaRegistered = false;
-        let formSyncListener = null;
+        function readConfig(root) {
+            const dataset = root ? root.dataset : {};
+            const applePay = kit.readJson(root, "applepayConfig")?.payment?.hipay_applepay || {};
+            const general = kit.readJson(root, "generalConfig")?.payment?.hiPayFullservice || {};
 
-        const component = {
-            creditCardToken: null,
-            creditCardType: "cb",
-            instanceApplePay: null,
-            eci: "",
-            placeOrderStatusUrl: "",
-            afterPlaceOrderUrl: "",
-            env: "stage",
-            apiUsernameTokenJs: "",
-            apiPasswordTokenJs: "",
-            merchantId: "",
-            displayName: "",
-            buttonType: "plain",
-            buttonColor: "black",
-            multiBrowser: false,
-            displayMode: "popup",
-            locale: "en_us"
-        };
-
-        function initializeComponent() {
-            const hipayApplepay = hiPayApplePayConfig?.payment?.hipay_applepay;
-            const hiPayFullservice = hiPayGeneralConfig?.payment?.hiPayFullservice;
-
-            if (hipayApplepay) {
-                component.env = hipayApplepay.env || component.env;
-                component.apiUsernameTokenJs = hipayApplepay.apiUsernameTokenJs || component.apiUsernameTokenJs;
-                component.apiPasswordTokenJs = hipayApplepay.apiPasswordTokenJs || component.apiPasswordTokenJs;
-                component.merchantId = hipayApplepay.merchant_id || component.merchantId;
-                component.displayName = hipayApplepay.display_name || component.displayName;
-                component.buttonType = hipayApplepay.button_type || component.buttonType;
-                component.buttonColor = hipayApplepay.button_color || component.buttonColor;
-                component.multiBrowser = hipayApplepay.multi_browser === "1";
-                component.displayMode = hipayApplepay.display_mode || component.displayMode;
-            }
-
-            if (hiPayFullservice) {
-                component.eci = hiPayFullservice.defaultEci || component.eci;
-                component.placeOrderStatusUrl = hiPayFullservice.placeOrderStatusUrl?.hipay_applepay
-                    || component.placeOrderStatusUrl;
-                component.afterPlaceOrderUrl = hiPayFullservice.afterPlaceOrderUrl?.hipay_applepay
-                    || component.afterPlaceOrderUrl;
-                component.locale = hiPayFullservice.locale?.hipay_applepay || component.locale;
-            }
+            return {
+                selectorId: dataset.selectorId || "",
+                tocEnabled: dataset.tocEnabled === "1",
+                eci: general.defaultEci || "",
+                locale: general.locale?.[methodCode] || "en_us",
+                env: applePay.env || "stage",
+                username: applePay.apiUsernameTokenJs || "",
+                password: applePay.apiPasswordTokenJs || "",
+                merchantId: applePay.merchant_id || "",
+                displayName: applePay.display_name || "",
+                buttonType: applePay.button_type || "plain",
+                buttonColor: applePay.button_color || "black",
+                multiBrowser: applePay.multi_browser === "1",
+                displayMode: applePay.display_mode || "popup"
+            };
         }
 
-        function initHipaySdk() {
-            let lang = "en";
-            if (component.locale && component.locale.length > 2) {
-                lang = component.locale.substr(0, 2);
-            }
+        function readQuoteData(root) {
+            return {
+                amount: Number(parseFloat((root && root.dataset.grandTotal) || "0")).toFixed(2),
+                countryCode: (root && root.dataset.countryCode) || "",
+                currencyCode: (root && root.dataset.currencyCode) || ""
+            };
+        }
 
-            window.hipaySdk = new HiPay({
-                username: component.apiUsernameTokenJs,
-                password: component.apiPasswordTokenJs,
-                environment: component.env,
-                lang: lang
+        function getSdk(config) {
+            if (typeof window.HiPay !== "function") return null;
+
+            return walletKit.getSdk(methodCode, {
+                username: config.username,
+                password: config.password,
+                environment: config.env,
+                lang: config.locale.length > 2 ? config.locale.slice(0, 2) : "en"
             });
         }
 
-        function isHipaySdkReady() {
-            return typeof window.HiPay === "function" || typeof HiPay === "function";
-        }
-
-        function isApplePayApiReady() {
-            return !!(window.ApplePaySession && typeof window.ApplePaySession.canMakePayments === "function");
-        }
-
-        function clearEligibilityRetry() {
-            if (!eligibilityRetryTimer) return;
-
-            window.clearTimeout(eligibilityRetryTimer);
-            eligibilityRetryTimer = null;
-        }
-
-        function clearQuoteObserver() {
-            if (!quoteObserver) return;
-
-            try { quoteObserver.disconnect(); } catch (error) {}
-            quoteObserver = null;
-        }
-
-        function clearGrandTotalObserver() {
-            if (!grandTotalObserver) return;
-
-            try { grandTotalObserver.disconnect(); } catch (error) {}
-            grandTotalObserver = null;
-        }
-
-        function scheduleEligibilityRetry() {
-            if (eligibilityRetryTimer || eligibilityRetryCount >= 8) return;
-
-            eligibilityRetryCount += 1;
-            eligibilityRetryTimer = window.setTimeout(function () {
-                eligibilityRetryTimer = null;
-                initOnActivate();
-            }, 350);
-        }
-
-        function getRootEl() {
-            if (root && root.isConnected) {
-                return root;
-            }
-
-            if (!wireId) {
-                return null;
-            }
-
-            return document.querySelector("[data-wire-id='" + wireId + "'][data-method='" + methodCode + "']");
-        }
-
         function canMakePaymentsFallback() {
-            if (!window.ApplePaySession || !window.ApplePaySession.canMakePayments) {
+            if (!window.ApplePaySession || typeof window.ApplePaySession.canMakePayments !== "function") {
                 return false;
             }
 
@@ -166,634 +83,239 @@
             }
         }
 
-        async function resolveApplePayEligibility() {
-            if (eligibilityChecked) {
-                return !!applePayAllowed;
-            }
-
-            if (!component.displayName) {
-                eligibilityChecked = true;
-                applePayAllowed = false;
-                return applePayAllowed;
-            }
-
-            if (!isHipaySdkReady() && !isApplePayApiReady()) {
-                return null;
-            }
-
-            if (component.multiBrowser) {
-                // multi-browser: show Apple Pay outside Safari, skip the native canMakePayments check
-                applePayAllowed = true;
-            } else if (component.merchantId) {
-                try {
-                    if (!window.hipaySdk) initHipaySdk();
-                    const result = await window.hipaySdk.canMakePaymentsWithActiveCard(component.merchantId);
-                    applePayAllowed = result ? true : canMakePaymentsFallback();
-                } catch (error) {
-                    applePayAllowed = canMakePaymentsFallback();
-                }
-            } else {
-                applePayAllowed = canMakePaymentsFallback();
-            }
-
-            eligibilityChecked = true;
-            return !!applePayAllowed;
-        }
-
-        function getRequiredFieldsWarningEl() {
-            const currentRoot = getRootEl();
-            if (!currentRoot) return null;
-
-            return currentRoot.querySelector("[data-role='applepay-required-fields-warning']")
-                || currentRoot.querySelector("[id='applepay-required-fields-message']");
-        }
-
-        function hideRequiredFieldsWarning() {
-            const warning = getRequiredFieldsWarningEl();
-            if (!warning) return;
-
-            warning.classList.add("hidden");
-            warning.style.display = "";
-        }
-
-        function showRequiredFieldsWarning() {
-            const warning = getRequiredFieldsWarningEl();
-            if (!warning) return;
-
-            warning.classList.remove("hidden");
-            warning.style.display = "block";
-        }
-
-        function syncFormState() {
-            if (!applePayAllowed) return;
-
-            const btn = getButtonContainer();
-
-            if (tocEnabled && !readAllAgreementsChecked()) {
-                if (btn) btn.style.display = "none";
-                hideRequiredFieldsWarning();
-                hideCompatibilityMessage();
-                showTermsWarning();
-                return;
-            }
-
-            if (!window.hipayFormHelper.areAddressFieldsFilled()) {
-                if (btn) btn.style.display = "none";
-                hideTermsWarning();
-                hideCompatibilityMessage();
-                showRequiredFieldsWarning();
-                return;
-            }
-
-            if (btn) btn.style.display = "";
-            hideTermsWarning();
-            hideRequiredFieldsWarning();
-            hideCompatibilityMessage();
-        }
-
-        /**
-         * Watch the form and re-sync the widget on changes.
-         */
-        function startFormSync() {
-            if (window.__hipayApplePayFormSync) {
-                window.hipayFormHelper.stopFormSync(window.__hipayApplePayFormSync);
-            }
-            formSyncListener = window.hipayFormHelper.startFormSync(syncFormState);
-            window.__hipayApplePayFormSync = formSyncListener;
-        }
-
-        function stopFormSync() {
-            window.hipayFormHelper.stopFormSync(formSyncListener);
-            if (window.__hipayApplePayFormSync === formSyncListener) {
-                window.__hipayApplePayFormSync = null;
-            }
-            formSyncListener = null;
-        }
-
-        function bindApplePayEvents() {
-            if (!component.instanceApplePay) return;
-
-            component.instanceApplePay.on("paymentAuthorized", async (response) => {
-                component.creditCardToken = response.token;
-                component.creditCardType =
-                    (response.brand || "")
-                        .toLowerCase()
-                        .replace(/ /g, "-") || component.creditCardType;
-
-                const paymentData = {
-                    ccType: component.creditCardType,
-                    additionalData: {
-                        card_token: component.creditCardToken,
-                        eci: component.eci,
-                        cc_type: component.creditCardType
-                    }
-                };
-
-                window.hipayFormHelper.cleanupStaleRequiredAttributes();
-
-                const isValid = await hyvaCheckout.validation.validate();
-                if (!isValid) {
-                    component.instanceApplePay.completePaymentWithFailure();
-                    return;
-                }
-
-                try {
-                    await Magewire.find(wireId).call("setPaymentData", paymentData);
-
-                    const result = await hyvaCheckout.order.place();
-
-                    if (result && result.result === true) {
-                        component.instanceApplePay.completePaymentWithSuccess();
-                        return;
-                    }
-
-                    component.instanceApplePay.completePaymentWithFailure();
-                } catch (error) {
-                    component.instanceApplePay.completePaymentWithFailure();
-                }
-            });
-        }
-
-        function getButtonContainer() {
-            const currentRoot = getRootEl();
-            if (!currentRoot) return null;
-
-            return currentRoot.querySelector("#" + selectorId)
-                || currentRoot.querySelector("[id='" + selectorId + "']");
-        }
-
-        function getGrandTotalEl() {
-            return document.querySelector(".total-segments .item.grand_total .value");
-        }
-
-        function parseLocalizedAmount(value) {
-            if (!value) return null;
-
-            const normalized = String(value)
-                .replace(/ /g, " ")
-                .replace(/[^\d,.\- ]/g, "")
-                .trim();
-
-            if (!normalized) return null;
-
-            const lastComma = normalized.lastIndexOf(",");
-            const lastDot = normalized.lastIndexOf(".");
-
-            let decimalSeparator = null;
-            if (lastComma !== -1 && lastDot !== -1) {
-                decimalSeparator = lastComma > lastDot ? "," : ".";
-            } else if (lastComma !== -1) {
-                decimalSeparator = ",";
-            } else if (lastDot !== -1) {
-                decimalSeparator = ".";
-            }
-
-            let numeric = normalized.replace(/\s/g, "");
-            if (decimalSeparator === ",") {
-                numeric = numeric.replace(/\./g, "").replace(",", ".");
-            } else if (decimalSeparator === ".") {
-                numeric = numeric.replace(/,/g, "");
-            }
-
-            const parsed = parseFloat(numeric);
-            return Number.isFinite(parsed) ? parsed : null;
-        }
-
-        function readDisplayedGrandTotal() {
-            const totalEl = getGrandTotalEl();
-            if (!totalEl) return null;
-
-            return parseLocalizedAmount(totalEl.textContent || "");
-        }
-
-        function readQuoteData() {
-            const currentRoot = getRootEl();
-            const displayedGrandTotal = readDisplayedGrandTotal();
-
-            return {
-                grandTotal: displayedGrandTotal !== null
-                    ? displayedGrandTotal
-                    : parseFloat((currentRoot && currentRoot.dataset.grandTotal) || "0"),
-                countryCode: (currentRoot && currentRoot.dataset.countryCode) || "",
-                currencyCode: (currentRoot && currentRoot.dataset.currencyCode) || ""
-            };
-        }
-
-        function isApplePayRendered() {
-            const btn = getButtonContainer();
-            return !!(btn && btn.isConnected && btn.childElementCount > 0);
-        }
-
-        function resetApplePayInstance() {
-            component.instanceApplePay = null;
-            initialized = false;
-            applePayConfig = null;
-
-            const btn = getButtonContainer();
-            if (btn) {
-                btn.innerHTML = "";
-            }
-        }
-
-        function syncApplePayAmount() {
-            if (!component.instanceApplePay || !applePayConfig) return;
-
-            const quoteData = readQuoteData();
-            applePayConfig.request.countryCode = quoteData.countryCode;
-            applePayConfig.request.currencyCode = quoteData.currencyCode;
-            applePayConfig.request.total.amount = Number(quoteData.grandTotal).toFixed(2);
+        async function computeEligibility(config) {
+            if (!config.displayName) return false;
+            if (config.multiBrowser) return true;
+            if (!config.merchantId) return canMakePaymentsFallback();
 
             try {
-                component.instanceApplePay.update(applePayConfig);
+                const sdk = getSdk(config);
+                const result = sdk ? await sdk.canMakePaymentsWithActiveCard(config.merchantId) : false;
+
+                return result ? true : canMakePaymentsFallback();
             } catch (error) {
-                resetApplePayInstance();
-                initOnActivate();
+                return canMakePaymentsFallback();
             }
         }
 
-        function startQuoteObserver() {
-            const currentRoot = getRootEl();
-            if (!currentRoot) return;
-
-            clearQuoteObserver();
-
-            let lastGrandTotal = currentRoot.dataset.grandTotal || "";
-            let lastCountryCode = currentRoot.dataset.countryCode || "";
-            let lastCurrencyCode = currentRoot.dataset.currencyCode || "";
-
-            quoteObserver = new MutationObserver(function () {
-                const liveRoot = getRootEl();
-                if (!liveRoot) return;
-
-                const newGrandTotal = liveRoot.dataset.grandTotal || "";
-                const newCountryCode = liveRoot.dataset.countryCode || "";
-                const newCurrencyCode = liveRoot.dataset.currencyCode || "";
-
-                if (
-                    newGrandTotal === lastGrandTotal
-                    && newCountryCode === lastCountryCode
-                    && newCurrencyCode === lastCurrencyCode
-                ) {
-                    return;
-                }
-
-                lastGrandTotal = newGrandTotal;
-                lastCountryCode = newCountryCode;
-                lastCurrencyCode = newCurrencyCode;
-
-                if (!component.instanceApplePay || !applePayConfig) {
-                    initOnActivate();
-                    return;
-                }
-
-                syncApplePayAmount();
-            });
-
-            quoteObserver.observe(currentRoot, {
-                attributes: true,
-                attributeFilter: ["data-grand-total", "data-country-code", "data-currency-code"]
-            });
-        }
-
-        function startGrandTotalObserver() {
-            const totalEl = getGrandTotalEl();
-            if (!totalEl) return;
-
-            clearGrandTotalObserver();
-
-            let lastText = totalEl.textContent || "";
-            grandTotalObserver = new MutationObserver(function () {
-                const liveTotalEl = getGrandTotalEl();
-                if (!liveTotalEl) return;
-
-                const nextText = liveTotalEl.textContent || "";
-                if (nextText === lastText) return;
-
-                lastText = nextText;
-                syncApplePayAmount();
-            });
-
-            grandTotalObserver.observe(totalEl, {
-                childList: true,
-                characterData: true,
-                subtree: true
-            });
-        }
-
-        function getMessageEl() {
-            const currentRoot = getRootEl();
-            if (!currentRoot) return null;
-
-            return currentRoot.querySelector("[id='applepay-message']");
-        }
-
-        function getTermsWarningEl() {
-            const currentRoot = getRootEl();
-            if (!currentRoot) return null;
-
-            return currentRoot.querySelector("[data-role='applepay-agreements-warning']")
-                || currentRoot.querySelector("[id='applepay-toc-message']");
-        }
-
-        function hideCompatibilityMessage() {
-            const message = getMessageEl();
-            if (!message) return;
-
-            message.classList.add("hidden");
-            message.style.display = "";
-        }
-
-        function showCompatibilityMessage() {
-            const message = getMessageEl();
-            if (!message) return;
-
-            message.classList.remove("hidden");
-            message.style.display = "block";
-        }
-
-        function hideTermsWarning() {
-            const warning = getTermsWarningEl();
-            if (!warning) return;
-
-            warning.classList.add("hidden");
-            warning.style.display = "";
-        }
-
-        function showTermsWarning() {
-            const warning = getTermsWarningEl();
-            if (!warning) return;
-
-            warning.classList.remove("hidden");
-            warning.style.display = "block";
-        }
-
-        function readAllAgreementsChecked() {
-            const inputs = document.querySelectorAll("input[id^='agreement_']");
-            if (!inputs || inputs.length === 0) return true;
-
-            for (let i = 0; i < inputs.length; i++) {
-                if (!inputs[i].checked) return false;
+        function resolveEligibility(config) {
+            if (!eligibilityPromise) {
+                eligibilityPromise = computeEligibility(config).then(function (allowed) {
+                    eligibility = !!allowed;
+                    return eligibility;
+                });
             }
 
-            return true;
+            return eligibilityPromise;
         }
 
-        function applyTocUiState() {
-            const btn = getButtonContainer();
-
-            if (!tocEnabled) {
-                hideTermsWarning();
-                return true;
-            }
-
-            const allChecked = readAllAgreementsChecked();
-
-            if (allChecked) {
-                hideTermsWarning();
-                return true;
-            }
-
-            if (btn) btn.style.display = "none";
-            hideCompatibilityMessage();
-            showTermsWarning();
-
-            return false;
+        function getElement(ctx, selector) {
+            const root = ctx.root;
+            return root ? root.querySelector(selector) : null;
         }
 
-        function bindTocWatcher() {
-            if (!tocEnabled || !window.hipayTocWatcher) return;
-
-            const tocKey = wireId || methodCode;
-            window.hipayTocWatcher.subscribe(tocKey, function () {
-                const activeMethod = window.hipayPaymentBus && window.hipayPaymentBus.getActiveMethod
-                    ? window.hipayPaymentBus.getActiveMethod()
-                    : null;
-
-                if (activeMethod !== methodCode) return;
-
-                syncFormState();
-
-                if (readAllAgreementsChecked() && !initialized) {
-                    initOnActivate();
-                }
-            });
+        function getButtonContainer(ctx) {
+            const selectorId = readConfig(ctx.root).selectorId;
+            return selectorId ? getElement(ctx, "[id='" + selectorId + "']") : null;
         }
 
-        // A Magewire re-render re-adds the "hidden" class to the terms warning, and the
-        // toc watcher only re-applies state on agreement change. Re-apply the warning on
-        // every re-render while Apple Pay is the active method and the terms are unchecked.
-        function bindTocRerenderGuard() {
-            if (window.__hipayApplePayTocRerenderBound) return;
-            window.__hipayApplePayTocRerenderBound = true;
-
-            document.addEventListener("livewire:update", function () {
-                if (!tocEnabled) return;
-
-                const active = window.hipayPaymentBus && window.hipayPaymentBus.getActiveMethod
-                    ? window.hipayPaymentBus.getActiveMethod()
-                    : null;
-                if (active !== methodCode) return;
-
-                const warning = document.getElementById("applepay-toc-message");
-                if (!warning) return;
-
-                if (readAllAgreementsChecked()) {
-                    warning.classList.add("hidden");
-                    warning.style.display = "";
-                } else {
-                    warning.classList.remove("hidden");
-                    warning.style.display = "block";
-                }
-            });
+        function setButtonVisible(ctx, visible) {
+            const btn = getButtonContainer(ctx);
+            if (btn) btn.style.display = visible ? "" : "none";
         }
 
-        function showNotAllowedState() {
-            const btn = getButtonContainer();
-
-            if (btn) btn.style.display = "none";
-            hideTermsWarning();
-            hideRequiredFieldsWarning();
-            showCompatibilityMessage();
+        function showMessage(ctx, name) {
+            formHelper.toggle(getElement(ctx, "[data-role='applepay-agreements-warning']"), name === "terms");
+            formHelper.toggle(getElement(ctx, "[data-role='applepay-required-fields-warning']"), name === "fields");
+            formHelper.toggle(getElement(ctx, "#applepay-message"), name === "compatibility");
         }
 
-        function showPendingEligibilityState() {
-            const btn = getButtonContainer();
+        function syncApplePayAmount(ctx) {
+            const state = walletKit.getState(methodCode);
+            if (!state.instance || !state.config) return;
 
-            if (btn) btn.style.display = "none";
-            hideTermsWarning();
-            hideCompatibilityMessage();
-        }
+            const quoteData = readQuoteData(ctx.root);
+            const request = state.config.request;
 
-        function createApplePay() {
-            if (component.instanceApplePay && isApplePayRendered()) return;
-
-            if (component.instanceApplePay && !isApplePayRendered()) {
-                resetApplePayInstance();
-            }
-
-            const quoteData = readQuoteData();
-
-            applePayConfig = {
-                displayName: component.displayName,
-                multiBrowsers: component.multiBrowser,
-                displayMode: component.displayMode,
-                request: {
-                    countryCode: quoteData.countryCode,
-                    currencyCode: quoteData.currencyCode,
-                    total: {
-                        label: component.displayName,
-                        amount: Number(quoteData.grandTotal).toFixed(2)
-                    }
-                },
-                selector: selectorId,
-                applePayStyle: {
-                    type: component.buttonType,
-                    color: component.buttonColor
-                }
-            };
-
-            component.instanceApplePay = window.hipaySdk.create("paymentRequestButton", applePayConfig);
-
-            if (component.instanceApplePay) {
-                const placeOrderBtn = document.querySelector(".btn-place-order");
-                if (placeOrderBtn) placeOrderBtn.setAttribute("disabled", "disabled");
-                bindApplePayEvents();
-                startFormSync();
-                syncFormState();
-                startQuoteObserver();
-                startGrandTotalObserver();
-            }
-        }
-
-        async function initOnActivate() {
-            const btn = getButtonContainer();
-            if (!btn) initialized = false;
-
-            if (initialized && !isApplePayRendered()) {
-                resetApplePayInstance();
-            }
-
-            bindTocWatcher();
-            initializeComponent();
-
-            const canDisplay = applyTocUiState();
-            if (!canDisplay) {
-                clearEligibilityRetry();
-                const placeOrderBtn = document.querySelector(".btn-place-order");
-                if (placeOrderBtn) placeOrderBtn.setAttribute("disabled", "disabled");
+            if (
+                request.countryCode === quoteData.countryCode
+                && request.currencyCode === quoteData.currencyCode
+                && request.total.amount === quoteData.amount
+            ) {
                 return;
             }
 
-            const allowed = await resolveApplePayEligibility();
-            if (allowed === null) {
-                initialized = false;
-                showPendingEligibilityState();
-                scheduleEligibilityRetry();
-                return;
+            request.countryCode = quoteData.countryCode;
+            request.currencyCode = quoteData.currencyCode;
+            request.total.amount = quoteData.amount;
+
+            try {
+                state.instance.update(state.config);
+            } catch (error) {
+                walletKit.destroy(methodCode, getButtonContainer(ctx));
+                createApplePay(ctx);
             }
-
-            clearEligibilityRetry();
-            if (!allowed) {
-                initialized = false;
-                showNotAllowedState();
-                return;
-            }
-
-            eligibilityRetryCount = 0;
-            hideCompatibilityMessage();
-
-            if (initialized) {
-                syncFormState();
-                return;
-            }
-            initialized = true;
-
-            if (!window.hipaySdk) initHipaySdk();
-            createApplePay();
-
-            const placeOrderBtn = document.querySelector(".btn-place-order");
-            if (placeOrderBtn) placeOrderBtn.setAttribute("disabled", "disabled");
         }
 
-        function onDeactivate() {
-            stopFormSync();
-            resetApplePayInstance();
-            clearEligibilityRetry();
-            eligibilityRetryCount = 0;
-            clearQuoteObserver();
-            clearGrandTotalObserver();
+        async function onPaymentAuthorized(instance, response) {
+            const config = readConfig(kit.getRoot(methodCode));
+            const ccType = (response.brand || "").toLowerCase().replace(/ /g, "-") || "cb";
 
-            const btn = getButtonContainer();
-            if (btn) btn.style.display = "";
+            formHelper.cleanupStaleRequiredAttributes();
 
-            hideTermsWarning();
-            hideRequiredFieldsWarning();
-            hideCompatibilityMessage();
-
-            const placeOrderBtn = document.querySelector(".btn-place-order");
-            if (placeOrderBtn) placeOrderBtn.removeAttribute("disabled");
-        }
-
-        function registerWithHyvaOnce() {
-            if (hyvaRegistered) return;
-            if (typeof hyvaCheckout === "undefined" || !hyvaCheckout.payment) return;
-
-            hyvaRegistered = true;
-
-            const existingMethod = hyvaCheckout.payment.getByCode(methodCode);
-            if (existingMethod) {
-                existingMethod.initialize = async function () {
-                    await initOnActivate();
-                };
-                existingMethod.uninitialize = async function () {
-                    onDeactivate();
-                };
-                existingMethod.placeOrderViaJs = function () {
-                    return true;
-                };
-                return;
-            }
-
-            hyvaCheckout.payment.registerMethod({
-                code: methodCode,
-                method: {
-                    initialize: async function () {
-                        await initOnActivate();
-                    },
-                    uninitialize: async function () {
-                        onDeactivate();
-                    },
-                    placeOrderViaJs: function () {
-                        return true;
-                    }
+            const placed = await kit.place(methodCode, {
+                ccType: ccType,
+                additionalData: {
+                    card_token: response.token,
+                    eci: config.eci,
+                    cc_type: ccType
                 }
             });
+
+            if (placed) {
+                instance.completePaymentWithSuccess();
+                return;
+            }
+
+            instance.completePaymentWithFailure();
         }
 
-        return {
-            init() {
-                if (!window.hipayPaymentBus) return;
+        function createApplePay(ctx) {
+            const root = ctx.root;
+            const config = readConfig(root);
+            const container = getButtonContainer(ctx);
+            const sdk = getSdk(config);
+            if (!container || !sdk) return;
 
-                registerWithHyvaOnce();
-                bindTocRerenderGuard();
+            const signature = JSON.stringify([
+                config.displayName,
+                config.multiBrowser,
+                config.displayMode,
+                config.buttonType,
+                config.buttonColor
+            ]);
 
-                window.hipayPaymentBus.register(methodCode, {
-                    onActivate: initOnActivate,
-                    onDeactivate: onDeactivate
+            let mounted = null;
+            try {
+                mounted = walletKit.mount(methodCode, container, signature, function () {
+                    const quoteData = readQuoteData(root);
+                    const applePayConfig = {
+                        displayName: config.displayName,
+                        multiBrowsers: config.multiBrowser,
+                        displayMode: config.displayMode,
+                        request: {
+                            countryCode: quoteData.countryCode,
+                            currencyCode: quoteData.currencyCode,
+                            total: {
+                                label: config.displayName,
+                                amount: quoteData.amount
+                            }
+                        },
+                        selector: config.selectorId,
+                        applePayStyle: {
+                            type: config.buttonType,
+                            color: config.buttonColor
+                        }
+                    };
+
+                    return {
+                        instance: sdk.create("paymentRequestButton", applePayConfig),
+                        config: applePayConfig
+                    };
+                });
+            } catch (error) {
+                eligibility = false;
+                refresh(ctx);
+                return;
+            }
+
+            if (!mounted) return;
+
+            if (mounted.created) {
+                const instance = mounted.instance;
+                instance.on("paymentAuthorized", function (response) {
+                    onPaymentAuthorized(instance, response);
+                });
+                return;
+            }
+
+            syncApplePayAmount(ctx);
+        }
+
+        function refresh(ctx) {
+            if (!ctx.isActive()) return;
+
+            const config = readConfig(ctx.root);
+
+            formHelper.setPlaceOrderDisabled(true);
+
+            if (eligibility === false) {
+                setButtonVisible(ctx, false);
+                showMessage(ctx, "compatibility");
+                return;
+            }
+
+            if (config.tocEnabled && !formHelper.areAgreementsChecked()) {
+                setButtonVisible(ctx, false);
+                showMessage(ctx, "terms");
+                return;
+            }
+
+            if (eligibility === null) {
+                setButtonVisible(ctx, false);
+                showMessage(ctx, null);
+                return;
+            }
+
+            createApplePay(ctx);
+
+            if (!formHelper.areAddressFieldsFilled()) {
+                setButtonVisible(ctx, false);
+                showMessage(ctx, "fields");
+                return;
+            }
+
+            setButtonVisible(ctx, true);
+            showMessage(ctx, null);
+        }
+
+        kit.register(methodCode, {
+            initialize: function (ctx) {
+                formHelper.syncOnFormChange(ctx.scope, function () {
+                    refresh(ctx);
                 });
 
-                startQuoteObserver();
-                startGrandTotalObserver();
+                ctx.scope.observe(ctx.root, {
+                    attributes: true,
+                    attributeFilter: ["data-grand-total", "data-country-code", "data-currency-code"]
+                }, function () {
+                    syncApplePayAmount(ctx);
+                });
 
-                window.hipayPaymentBus.ensureActive(methodCode);
+                refresh(ctx);
+
+                return resolveEligibility(readConfig(ctx.root)).then(function () {
+                    refresh(ctx);
+                });
+            },
+
+            uninitialize: function (ctx) {
+                walletKit.destroy(methodCode, getButtonContainer(ctx));
+                setButtonVisible(ctx, true);
+                showMessage(ctx, null);
+            },
+
+            placeOrder: async function (ctx, fallback) {
+                const payload = ctx.takePayload();
+
+                if (!payload) {
+                    throw new Error("Apple Pay payment data is missing.");
+                }
+
+                await kit.setPaymentData(methodCode, payload);
+                await kit.placeOrder(fallback);
             }
-        };
-    }
-
-    window.addEventListener(
-        "alpine:init",
-        () => Alpine.data("hipayCheckoutApplePay", hipayCheckoutApplePay),
-        { once: true }
-    );
+        });
+    })();
 </script>
 <?php $hyvaCsp->registerInlineScript() ?>

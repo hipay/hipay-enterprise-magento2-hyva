@@ -7,6 +7,8 @@ namespace HiPay\FullserviceHyvaCheckout\Magewire;
 use HiPay\FullserviceMagento\Model\Method\Providers\GenericConfigProvider;
 use Magento\Checkout\Model\Session;
 use Magento\Quote\Api\CartRepositoryInterface;
+use Magento\Quote\Api\Data\PaymentInterface;
+use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magewirephp\Magewire\Component;
@@ -89,6 +91,19 @@ class CardMethod extends Component
     }
 
     /**
+     * Keep the saved-card flag in sync with the selected card.
+     *
+     * @param string $value
+     * @return string
+     */
+    public function updatedSelectedCustomerCard(string $value): string
+    {
+        $this->customerCardIsSelected = $value !== '';
+
+        return $value;
+    }
+
+    /**
      * Persist payment data on the active quote payment.
      *
      * @param array $value
@@ -99,7 +114,10 @@ class CardMethod extends Component
     {
         $quote = $this->checkoutSession->getQuote();
         $payment = $quote->getPayment();
-        $payment->setAdditionalInformation($value['additionalData'] ?? null);
+        $payment->setAdditionalInformation([]);
+        $payment->getMethodInstance()->assignData(new DataObject([
+            PaymentInterface::KEY_ADDITIONAL_DATA => (array) ($value['additionalData'] ?? []),
+        ]));
         $quote->setPayment($payment);
         $this->quoteRepository->save($quote);
     }

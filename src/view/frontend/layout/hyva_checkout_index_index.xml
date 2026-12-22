@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * HiPay Fullservice Magento - Hyvä Checkout
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Apache 2.0 Licence
+ * that is bundled with this package in the file LICENSE.md.
+ * It is also available through the world-wide-web at this URL:
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * @copyright Copyright (c) 2024 - HiPay
+ * @license   http://www.apache.org/licenses/LICENSE-2.0 Apache 2.0 Licence
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="hyva.checkout.api-v1.payment-methods">
+            <block name="hipay.checkout.js.form-helper"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/payment-form-helper-csp.phtml"/>
+            <block name="hipay.checkout.js.payment-kit"
+                   after="hipay.checkout.js.form-helper"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/payment-kit-csp.phtml"/>
+            <block name="hipay.checkout.js.wallet-kit"
+                   after="hipay.checkout.js.payment-kit"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/payment-wallet-kit-csp.phtml"/>
+            <block name="hipay.checkout.js.googlepay"
+                   after="hipay.checkout.js.wallet-kit"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/googlepay-csp.phtml"/>
+            <block name="hipay.checkout.js.applepay"
+                   after="hipay.checkout.js.googlepay"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/applepay-csp.phtml"/>
+            <block name="hipay.checkout.js.paypalapi"
+                   after="hipay.checkout.js.applepay"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/paypalapi-csp.phtml"/>
+            <block name="hipay.checkout.js.hosted"
+                   after="hipay.checkout.js.paypalapi"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/hosted-csp.phtml"/>
+            <block name="hipay.checkout.js.hosted-fields"
+                   after="hipay.checkout.js.hosted"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/hosted-fields-csp.phtml"/>
+            <block name="hipay.checkout.js.local-hosted-fields"
+                   after="hipay.checkout.js.hosted-fields"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/local-hosted-fields-csp.phtml">
+                <arguments>
+                    <argument name="method_codes" xsi:type="array">
+                        <item name="ideal" xsi:type="string">hipay_ideal_hosted_fields</item>
+                        <item name="bancontact" xsi:type="string">hipay_bancontact_hosted_fields</item>
+                        <item name="multibanco" xsi:type="string">hipay_multibanco_hosted_fields</item>
+                        <item name="mbway" xsi:type="string">hipay_mbway_hosted_fields</item>
+                        <item name="bizum" xsi:type="string">hipay_bizum_hosted_fields</item>
+                        <item name="bancomatpay" xsi:type="string">hipay_bancomatpay_hosted_fields</item>
+                    </argument>
+                </arguments>
+            </block>
+            <block name="hipay.checkout.js.hosted-iframe"
+                   after="hipay.checkout.js.local-hosted-fields"
+                   template="HiPay_FullserviceHyvaCheckout::checkout/payment/hosted-iframe-csp.phtml">
+                <arguments>
+                    <argument name="method_codes" xsi:type="array">
+                        <item name="multibanco" xsi:type="string">hipay_multibanco</item>
+                    </argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

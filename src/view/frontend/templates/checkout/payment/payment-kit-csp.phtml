@@ -1,0 +1,302 @@
+<?php
+/**
+ * HiPay Fullservice Magento - Hyvä Checkout
+ *
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Apache 2.0 Licence
+ * that is bundled with this package in the file LICENSE.md.
+ * It is also available through the world-wide-web at this URL:
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * @copyright Copyright (c) 2024 - HiPay
+ * @license   http://www.apache.org/licenses/LICENSE-2.0 Apache 2.0 Licence
+ */
+
+/**
+ * @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp
+ */
+?>
+<script>
+    "use strict";
+
+    (function () {
+        if (window.hipayPaymentKit) return;
+
+        const methods = new Map();
+
+        class HipayUserError extends Error {}
+
+        function createScope() {
+            const disposers = [];
+            let disposed = false;
+
+            function add(dispose) {
+                if (disposed) {
+                    dispose();
+                    return;
+                }
+
+                disposers.push(dispose);
+            }
+
+            return {
+                on: function (target, type, handler, options) {
+                    if (!target) return;
+
+                    target.addEventListener(type, handler, options);
+                    add(function () {
+                        target.removeEventListener(type, handler, options);
+                    });
+                },
+
+                observe: function (target, options, callback) {
+                    if (!target) return null;
+
+                    const observer = new MutationObserver(callback);
+                    observer.observe(target, options);
+                    add(function () {
+                        observer.disconnect();
+                    });
+
+                    return observer;
+                },
+
+                timeout: function (callback, delay) {
+                    const id = window.setTimeout(callback, delay);
+                    add(function () {
+                        window.clearTimeout(id);
+                    });
+
+                    return id;
+                },
+
+                add: add,
+
+                dispose: function () {
+                    disposed = true;
+
+                    while (disposers.length) {
+                        try { disposers.pop()(); } catch (e) {}
+                    }
+                }
+            };
+        }
+
+        function getRoot(code) {
+            return document.querySelector("[data-hipay-method='" + code + "']");
+        }
+
+        function readJson(el, key) {
+            try {
+                return JSON.parse((el && el.dataset[key]) || "{}");
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function createContext(entry) {
+            return {
+                code: entry.code,
+
+                get root() {
+                    return getRoot(entry.code);
+                },
+
+                get scope() {
+                    return entry.scope;
+                },
+
+                isActive: function () {
+                    return entry.active;
+                },
+
+                isPlacing: function () {
+                    return entry.placing;
+                },
+
+                takePayload: function () {
+                    const payload = entry.payload;
+                    entry.payload = null;
+
+                    return payload;
+                }
+            };
+        }
+
+        async function activate(entry) {
+            if (entry.active) return;
+
+            entry.active = true;
+            entry.scope = createScope();
+            entry.activation = Promise.resolve(entry.impl.initialize(entry.context));
+
+            try {
+                await entry.activation;
+            } finally {
+                entry.activation = null;
+            }
+        }
+
+        async function deactivate(entry) {
+            if (!entry.active) return;
+
+            if (entry.activation) {
+                try { await entry.activation; } catch (e) {}
+            }
+
+            entry.active = false;
+
+            try {
+                if (entry.impl.uninitialize) await entry.impl.uninitialize(entry.context);
+            } finally {
+                entry.scope.dispose();
+                entry.payload = null;
+                entry.placing = false;
+                window.hipayFormHelper.setPlaceOrderDisabled(false);
+            }
+        }
+
+        function isPlaced(result) {
+            return result === true || !!(result && result.result === true);
+        }
+
+        async function placeOrder(fallback) {
+            if (typeof fallback !== "function") {
+                throw new Error("The order could not be placed.");
+            }
+
+            await fallback();
+
+            if (hyvaCheckout.config.getValue("navigator.finished") === false) {
+                throw new Error("The order could not be placed.");
+            }
+        }
+
+        async function handleException(exception, fallback) {
+            if (exception instanceof HipayUserError) {
+                hyvaCheckout.payment.dispatchExceptionMessage(exception.message, "error");
+                return;
+            }
+
+            if (typeof fallback === "function") {
+                await fallback({ exception: exception });
+            }
+        }
+
+        function register(code, impl) {
+            if (methods.has(code)) return;
+
+            const entry = {
+                code: code,
+                impl: impl,
+                active: false,
+                activation: null,
+                scope: null,
+                payload: null,
+                placing: false
+            };
+            entry.context = createContext(entry);
+            methods.set(code, entry);
+
+            hyvaCheckout.payment.registerMethod({
+                code: code,
+                method: {
+                    async initialize() {
+                        await activate(entry);
+                    },
+
+                    async uninitialize() {
+                        await deactivate(entry);
+                    },
+
+                    async validate() {
+                        return impl.validate ? !!(await impl.validate(entry.context)) : true;
+                    },
+
+                    async canPlaceOrder() {
+                        return impl.canPlaceOrder ? !!(await impl.canPlaceOrder(entry.context)) : true;
+                    },
+
+                    async placeOrder({ fallback }) {
+                        entry.placing = true;
+
+                        try {
+                            if (impl.placeOrder) {
+                                await impl.placeOrder(entry.context, fallback);
+                            } else {
+                                await placeOrder(fallback);
+                            }
+                        } catch (exception) {
+                            entry.placing = false;
+                            throw exception;
+                        }
+                    },
+
+                    async handleException({ exception, fallback }) {
+                        await handleException(exception, fallback);
+                    }
+                }
+            });
+        }
+
+        async function place(code, payload) {
+            const entry = methods.get(code);
+            if (!entry || !entry.active || entry.placing) return false;
+
+            entry.placing = true;
+            entry.payload = payload === undefined ? null : payload;
+
+            let placed = false;
+
+            try {
+                placed = isPlaced(await hyvaCheckout.order.place());
+                return placed;
+            } finally {
+                entry.payload = null;
+                if (!placed) entry.placing = false;
+            }
+        }
+
+        function setPaymentData(code, payload) {
+            const root = getRoot(code);
+            const wireId = root ? root.dataset.wireId : "";
+
+            if (!wireId) {
+                return Promise.reject(new Error("The payment method " + code + " is not rendered."));
+            }
+
+            return Magewire.find(wireId).call("setPaymentData", payload);
+        }
+
+        function hideOption(code, hidden) {
+            const option = document.getElementById("payment-method-option-" + code);
+            if (option) option.classList.toggle("hidden", hidden);
+        }
+
+        document.addEventListener("livewire:update", function () {
+            methods.forEach(function (entry) {
+                if (entry.active && entry.impl.onUpdate) entry.impl.onUpdate(entry.context);
+            });
+        });
+
+        window.hipayPaymentKit = {
+            register: register,
+            isActive: function (code) {
+                const entry = methods.get(code);
+                return !!(entry && entry.active);
+            },
+            getRoot: getRoot,
+            readJson: readJson,
+            setPaymentData: setPaymentData,
+            place: place,
+            placeOrder: placeOrder,
+            isPlaced: isPlaced,
+            fail: function (message) {
+                throw new HipayUserError(message);
+            },
+            hideOption: hideOption
+        };
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

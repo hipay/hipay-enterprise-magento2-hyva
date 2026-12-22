@@ -27,13 +27,6 @@
                 type="HiPay\FullserviceHyvaCheckout\Model\Method\BancomatPayHostedFields"/>
     <preference for="Hyva\Checkout\Observer\Frontend\HyvaCheckoutHyvaCheckoutInitAfter"
                 type="HiPay\FullserviceHyvaCheckout\Observer\Frontend\HyvaCheckoutHyvaCheckoutInitAfter"/>
-    <preference for="HiPay\FullserviceMagento\Controller\Redirect\Cancel"
-                type="HiPay\FullserviceHyvaCheckout\Controller\Redirect\Cancel"/>
-    <type name="HiPay\FullserviceHyvaCheckout\Controller\Redirect\Cancel">
-        <arguments>
-            <argument name="cart" xsi:type="object">Magento\Checkout\Model\Cart\Proxy</argument>
-        </arguments>
-    </type>
 
     <type name="Hyva\CompatModuleFallback\Model\CompatModuleRegistry">
         <arguments>
@@ -56,6 +49,9 @@
                     HiPay\FullserviceHyvaCheckout\Model\Magewire\Payment\PlaceOrderService
                 </item>
                 <item name="hipay_applepay" xsi:type="object">
+                    HiPay\FullserviceHyvaCheckout\Model\Magewire\Payment\PlaceOrderService
+                </item>
+                <item name="hipay_googlepay" xsi:type="object">
                     HiPay\FullserviceHyvaCheckout\Model\Magewire\Payment\PlaceOrderService
                 </item>
                 <item name="hipay_paypalapi" xsi:type="object">
@@ -108,6 +104,16 @@
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
         </arguments>
     </type>
+    <type name="HiPay\FullserviceHyvaCheckout\Magewire\GooglePayMethod">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="HiPay\FullserviceHyvaCheckout\ViewModel\GooglePay">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
     <type name="HiPay\FullserviceHyvaCheckout\Magewire\CardMethod">
         <arguments>
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
@@ -124,6 +130,11 @@
         </arguments>
     </type>
     <type name="HiPay\FullserviceHyvaCheckout\Magewire\HostedFieldsLocalMethod">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="HiPay\FullserviceHyvaCheckout\Magewire\Checkout\ChargedAmount">
         <arguments>
             <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
         </arguments>

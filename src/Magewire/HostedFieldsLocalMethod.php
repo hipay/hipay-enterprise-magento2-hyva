@@ -7,6 +7,8 @@ namespace HiPay\FullserviceHyvaCheckout\Magewire;
 use HiPay\FullserviceMagento\Model\Method\MultibancoHostedFields;
 use Magento\Checkout\Model\Session;
 use Magento\Quote\Api\CartRepositoryInterface;
+use Magento\Quote\Api\Data\PaymentInterface;
+use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magewirephp\Magewire\Component;
@@ -47,13 +49,14 @@ class HostedFieldsLocalMethod extends Component
     {
         $quote = $this->checkoutSession->getQuote();
         $payment = $quote->getPayment();
-        $additionalData = $value['additionalData'] ?? [];
-        $payment->setAdditionalInformation($additionalData);
+        $payment->setAdditionalInformation([]);
+        $payment->getMethodInstance()->assignData(new DataObject([
+            PaymentInterface::KEY_ADDITIONAL_DATA => (array) ($value['additionalData'] ?? []),
+        ]));
 
-        if (!empty($additionalData['cc_type'])
-            && $payment->getMethod() === MultibancoHostedFields::HIPAY_METHOD_CODE
-        ) {
-            $payment->setCcType($additionalData['cc_type']);
+        $ccType = (string) $payment->getAdditionalInformation('cc_type');
+        if ($ccType !== '' && $payment->getMethod() === MultibancoHostedFields::HIPAY_METHOD_CODE) {
+            $payment->setCcType($ccType);
         }
 
         $quote->setPayment($payment);
